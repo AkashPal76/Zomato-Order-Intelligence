@@ -37,8 +37,5 @@ Run `python -m scripts.partB_cancel` from the repository root after installing r
 ## Part B Stage 3 — Neural challenger
 Run `python -m scripts.partB_neural` after Stage 2. Outputs: `reports/partB_neural_challenger.md`, `models/cancel_mlp.pt`, and `models/cancel_mlp_threshold.json`. Uses the fitted Stage 2 preprocessing and CPU PyTorch.
 
-## Parts C–E
-
-Run `PYTHONPATH=. python scripts/partC_intelligence.py` for segmentation, anomalies and recommendations. Part D uses a deterministic local stub and TF-IDF retrieval: run `PYTHONPATH=. python scripts/partD_build_index.py` then `PYTHONPATH=. python scripts/partD_support.py`. Start Part E with `uvicorn app.main:app --host 0.0.0.0 --port 8000`; `python tests/api_checks.py` checks health, predictions, validation and injection refusal. Release gates run with `python -m mlops.pipeline_gates`.
-
-The supplied environment uses Python 3.14; pandas 2.3.3 and SHAP 0.54.1 are pinned to compatible wheels. No API keys, hosted model API, external dashboard or committed prediction logs are required.
+## Part C — Customer intelligence
+Run `python -m scripts.partC_customer_intelligence` from the repository root. Uses existing Part A cleaned split, customers and interactions; writes `reports/partC_customer_intelligence.md`. K=3; anomaly Z-score F1=1.000; item-based RMSE=1.005450 versus global mean 1.175105 on the reference run. No new dependencies beyond existing pinned requirements.

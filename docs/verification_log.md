@@ -14,26 +14,6 @@ All Part A assertions passed.
 
 Fresh-clone and Windows execution not yet verified.
 
-## Parts C–E verification (Windows, Python 3.14)
-
-```text
-python -m pip install -r requirements.txt
-Successfully installed fastapi-0.128.0 uvicorn-0.40.0 pydantic-2.12.5 httpx-0.28.1
-PYTHONPATH=. python scripts/partC_intelligence.py
-Part C complete: K=3, item RMSE=0.7976, anomaly rows=3
-PYTHONPATH=. python scripts/partD_build_index.py
-collection count: 18
-PYTHONPATH=. python scripts/partD_support.py
-Part D complete: triage accuracy=0.8600, golden=16, oos=8
-PYTHONPATH=. python tests/api_checks.py
-API checks passed: health, predictions, 422 validation, injection refusal
-PYTHONPATH=. python -m mlops.pipeline_gates
-DATA_QUALITY PASS []
-MODEL PASS: artefacts present; OUTPUT PASS: ETA positive and labels binary
-```
-
-The Dockerfile is provided for the same API command; Docker Engine was not available in this environment, so image build/run was not executed. Prediction logs are intentionally gitignored.
-
 ## Part B Stage 1 (build environment, Python 3.13)
 ```text
 Linear design rank: 32 32
@@ -87,3 +67,56 @@ XGBoost       0.59 0.341070 0.605096   0.230024        5104.515050 318  62
 Recommendation: XGBoost
 ```
 Windows and fresh-clone reproduction pending. PyTorch 2.10.0+cpu used.
+
+## Part C verification (build environment)
+
+Command: `python -m scripts.partC_customer_intelligence`
+
+```text
+|        K |        WCSS |     Dunn |
+|---------:|------------:|---------:|
+| 2.000000 | 3587.042519 | 0.174048 |
+| 3.000000 |  900.642647 | 0.334182 |
+| 4.000000 |  811.790502 | 0.010842 |
+| 5.000000 |  741.751326 | 0.013770 |
+| 6.000000 |  702.148664 | 0.028165 |
+| 7.000000 |  667.213076 | 0.028165 |
+|   Cluster | Name                    |   Size |   monthly_orders |   avg_order_value_inr |   promo_share |   late_night_share | Action                                      |
+|----------:|:------------------------|-------:|-----------------:|----------------------:|--------------:|-------------------:|:--------------------------------------------|
+|         0 | Premium late-night      |    338 |         5.075976 |            647.267929 |      0.150118 |           0.401598 | Offer late-night premium restaurant bundles |
+|         1 | Occasional budget users |    842 |         3.063040 |            280.618480 |      0.100843 |           0.054454 | Offer low-minimum basket reactivation deals |
+|         2 | Frequent promo users    |    620 |         9.007887 |            421.313806 |      0.450790 |           0.097419 | Offer targeted loyalty coupons              |
+PCA [0.53410529 0.4045735  0.03369914 0.02762207] 3
+| Method           |   Flagged |   TP |   Precision |   Recall |       F1 |
+|:-----------------|----------:|-----:|------------:|---------:|---------:|
+| Z-score          |       120 |  120 |    1.000000 | 1.000000 | 1.000000 |
+| IQR              |       156 |  120 |    0.769231 | 1.000000 | 0.869565 |
+| Isolation Forest |       120 |  117 |    0.975000 | 0.975000 | 0.975000 |
+|   Method |   Flagged |   TP |   Precision |   Recall |       F1 |
+|---------:|----------:|-----:|------------:|---------:|---------:|
+| 0.005000 |        60 |   60 |    1.000000 | 0.500000 | 0.666667 |
+| 0.010000 |       120 |  117 |    0.975000 | 0.975000 | 0.975000 |
+| 0.020000 |       240 |  120 |    0.500000 | 1.000000 | 0.666667 |
+Sparsity 0.9178321094793057 RMSE 1.1751047618172348 1.005450194171044
+|     User |     Rank |   Restaurant |   Predicted rating |
+|---------:|---------:|-------------:|-------------------:|
+| 1.000000 | 1.000000 |    71.000000 |           2.469076 |
+| 1.000000 | 2.000000 |    58.000000 |           2.343936 |
+| 1.000000 | 3.000000 |    56.000000 |           2.288605 |
+| 1.000000 | 4.000000 |    46.000000 |           2.282392 |
+| 1.000000 | 5.000000 |     6.000000 |           2.278685 |
+| 2.000000 | 1.000000 |    42.000000 |           4.781524 |
+| 2.000000 | 2.000000 |    68.000000 |           4.723649 |
+| 2.000000 | 3.000000 |    10.000000 |           4.698831 |
+| 2.000000 | 4.000000 |     8.000000 |           4.680101 |
+| 2.000000 | 5.000000 |    59.000000 |           4.644614 |
+| 3.000000 | 1.000000 |     1.000000 |           4.000000 |
+| 3.000000 | 2.000000 |    11.000000 |           4.000000 |
+| 3.000000 | 3.000000 |    12.000000 |           4.000000 |
+| 3.000000 | 4.000000 |    13.000000 |           4.000000 |
+| 3.000000 | 5.000000 |    14.000000 |           4.000000 |
+Part C assertions passed.
+
+```
+
+Windows and fresh-clone verification pending.
