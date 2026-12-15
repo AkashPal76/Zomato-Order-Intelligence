@@ -14,6 +14,26 @@ All Part A assertions passed.
 
 Fresh-clone and Windows execution not yet verified.
 
+## Parts C–E verification (Windows, Python 3.14)
+
+```text
+python -m pip install -r requirements.txt
+Successfully installed fastapi-0.128.0 uvicorn-0.40.0 pydantic-2.12.5 httpx-0.28.1
+PYTHONPATH=. python scripts/partC_intelligence.py
+Part C complete: K=3, item RMSE=0.7976, anomaly rows=3
+PYTHONPATH=. python scripts/partD_build_index.py
+collection count: 18
+PYTHONPATH=. python scripts/partD_support.py
+Part D complete: triage accuracy=0.8600, golden=16, oos=8
+PYTHONPATH=. python tests/api_checks.py
+API checks passed: health, predictions, 422 validation, injection refusal
+PYTHONPATH=. python -m mlops.pipeline_gates
+DATA_QUALITY PASS []
+MODEL PASS: artefacts present; OUTPUT PASS: ETA positive and labels binary
+```
+
+The Dockerfile is provided for the same API command; Docker Engine was not available in this environment, so image build/run was not executed. Prediction logs are intentionally gitignored.
+
 ## Part B Stage 1 (build environment, Python 3.13)
 ```text
 Linear design rank: 32 32
