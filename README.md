@@ -33,3 +33,6 @@ From the repository root, install the pinned requirements and run `python -m scr
 
 ## Part B Stage 2 — Cancellation risk
 Run `python -m scripts.partB_cancel` from the repository root after installing requirements. It uses the original Part A split, selects by stratified CV average precision, tunes the threshold on training OOF probabilities and writes the cancellation report, cost sweep, pipeline and threshold JSON. SHAP explains XGBoost raw margins. The weighted model scores are not necessarily calibrated probabilities. Never load untrusted joblib files.
+
+## Part B Stage 3 — Neural challenger
+Run `python -m scripts.partB_neural` after Stage 2. Outputs: `reports/partB_neural_challenger.md`, `models/cancel_mlp.pt`, and `models/cancel_mlp_threshold.json`. Uses the fitted Stage 2 preprocessing and CPU PyTorch.

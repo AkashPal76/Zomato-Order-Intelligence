@@ -54,3 +54,16 @@ Manual metrics, Gini, SHAP and reload assertions passed.
 FINAL XGBoost 0.59 25212
 
 ```
+
+## Stage 3 verification (CPU build environment)
+Command: `python -m scripts.partB_neural`
+
+```text
+Parameter counts: 4673 4673
+Best epoch 6; stopped 14; reload delta 0.0; bytes 25269
+  model  threshold   PR_AUC   recall  precision  cost_INR_per_1000  FP  FN
+XGBoost       0.59 0.341070 0.605096   0.230024        5104.515050 318  62
+    MLP       0.69 0.252209 0.394904   0.233083        6045.150502 204  95
+Recommendation: XGBoost
+```
+Windows and fresh-clone reproduction pending. PyTorch 2.10.0+cpu used.

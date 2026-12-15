@@ -1,5 +1,5 @@
 numpy==2.3.5
-pandas==3.0.0
+pandas==2.3.3
 scipy==1.17.0
 scikit-learn==1.8.0
 tabulate==0.10.0
@@ -9,3 +9,5 @@ joblib==1.5.3
 
 imbalanced-learn==0.14.1
 shap==0.54.1
+
+torch==2.10.0
