@@ -4,7 +4,7 @@ Fictional synthetic-data capstone. Parts B–E are not implemented yet.
 
 ## Reproduce
 
-Python 3.14 recommended. From repository root:
+Python 3.11 or 3.12 recommended. From repository root:
 
 ```bash
 python -m pip install -r requirements.txt
@@ -27,3 +27,6 @@ The generator prints 12,400 raw rows; the audit prints 11,960 cleaned rows and z
 | `anomaly_truth.csv`                    | `order_id` of the 120 orders into which an abnormal basket (25 to 39 items, INR 14,000 to 40,000) was injected. Use it only to score anomaly detectors in Part C.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 The four split files contain cleaned orders plus `is_value_outlier`; only the imputed variants fill missing values.
+
+## Part B Stage 1 — ETA regression
+From the repository root, install the pinned requirements and run `python -m scripts.partB_eta`. This uses the original Part A split (not the imputed files), writes `experiments/experiment_log.csv`, `reports/partB_eta_model.md` and `models/eta_pipeline.joblib`. Model selection uses training-only five-fold CV. The fixed ETA validation split is used for diagnostics and early stopping. The final model assumes preparation estimate and rider load are available at order time. Never load untrusted joblib files. Run from the root because feature engineering reads the restaurant lookup by relative path.
