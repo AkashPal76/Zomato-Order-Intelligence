@@ -1,18 +1,54 @@
-# Zomato Order Intelligence — Part A
+# Zomato Order Intelligence
 
-Fictional synthetic-data capstone. Parts B–E are not implemented yet.
+How long will an order take, and when is it worth calling the customer to confirm it? This project explores both questions using synthetic orders. The data and policies are fictional.
 
-## Reproduce
+## What the models found
 
-Python 3.11 or 3.12 recommended. From repository root:
+### Delivery time
+
+Lasso had the lowest cross-validation RMSE. On held-out orders, its estimates were off by **3.54 minutes on average** in absolute terms. RMSE was 4.92 minutes, compared with 14.75 minutes for a prediction that always used the training mean.
+
+The model assumes the kitchen can estimate prep time and that rider load is available at checkout. The full comparison is in `experiments/experiment_log.csv`.
+
+### Cancellation risk
+
+A missed cancellation costs ₹120 in this exercise, while an unnecessary call costs ₹15. That difference matters when deciding which orders to flag. The lowest cost on out-of-fold training predictions came at an XGBoost score of **0.59**. This score isn't a calibrated probability.
+
+### Did the neural network help?
+
+The PyTorch network used the same preprocessing and test orders as XGBoost. At their respective cost-based thresholds, the network cost ₹6,058 per 1,000 orders versus ₹5,105 for XGBoost. XGBoost also caught more cancellations, so it remains the model used by the API.
+
+### Customers and recommendations
+
+K-means identified three customer groups. A simple z-score rule detected the injected abnormal baskets with an F1 of 1.000. Those baskets were deliberately extreme, so this result says little about subtler anomalies.
+
+On the separate restaurant rating panel, item-based recommendations beat the global mean: **1.005450 vs 1.175105 RMSE**. Panel user IDs are unrelated to order customer IDs.
+
+## Reproduce Parts A–C
+
+Use Python 3.11 or 3.12 in a virtual environment. Start in the repository root so the feature pipeline can find the restaurant lookup.
 
 ```bash
 python -m pip install -r requirements.txt
 python data/generate_data.py
 python -m scripts.partA_clean_and_audit
+python -m scripts.partB_eta
+python -m scripts.partB_cancel
+python -m scripts.partB_neural
+python -m scripts.partC_customer_intelligence
 ```
 
-The generator prints 12,400 raw rows; the audit prints 11,960 cleaned rows and zero missing cells after imputation. See `reports/partA_data_audit.md`.
+Cleaning leaves 11,960 of the original 12,400 rows. The models use the split **before imputation** so each training fold learns its own fill values. The neural network needs the fitted cancellation pipeline, which is why it comes last in Part B.
+
+Results are in `reports/` and fitted models are in `models/`. Only load model files from trusted sources.
+
+## Start the API
+
+```bash
+python -m uvicorn app.main:app --port 8000
+```
+
+Check `GET /health` before posting an order to `/predict/eta` or `/predict/cancel-risk`. The support endpoint currently uses the TF-IDF fallback.
 
 ## Data dictionary
 
@@ -27,15 +63,3 @@ The generator prints 12,400 raw rows; the audit prints 11,960 cleaned rows and z
 | `anomaly_truth.csv`                    | `order_id` of the 120 orders into which an abnormal basket (25 to 39 items, INR 14,000 to 40,000) was injected. Use it only to score anomaly detectors in Part C.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 The four split files contain cleaned orders plus `is_value_outlier`; only the imputed variants fill missing values.
-
-## Part B Stage 1 — ETA regression
-From the repository root, install the pinned requirements and run `python -m scripts.partB_eta`. This uses the original Part A split (not the imputed files), writes `experiments/experiment_log.csv`, `reports/partB_eta_model.md` and `models/eta_pipeline.joblib`. Model selection uses training-only five-fold CV. The fixed ETA validation split is used for diagnostics and early stopping. The final model assumes preparation estimate and rider load are available at order time. Never load untrusted joblib files. Run from the root because feature engineering reads the restaurant lookup by relative path.
-
-## Part B Stage 2 — Cancellation risk
-Run `python -m scripts.partB_cancel` from the repository root after installing requirements. It uses the original Part A split, selects by stratified CV average precision, tunes the threshold on training OOF probabilities and writes the cancellation report, cost sweep, pipeline and threshold JSON. SHAP explains XGBoost raw margins. The weighted model scores are not necessarily calibrated probabilities. Never load untrusted joblib files.
-
-## Part B Stage 3 — Neural challenger
-Run `python -m scripts.partB_neural` after Stage 2. Outputs: `reports/partB_neural_challenger.md`, `models/cancel_mlp.pt`, and `models/cancel_mlp_threshold.json`. Uses the fitted Stage 2 preprocessing and CPU PyTorch.
-
-## Part C — Customer intelligence
-Run `python -m scripts.partC_customer_intelligence` from the repository root. Uses existing Part A cleaned split, customers and interactions; writes `reports/partC_customer_intelligence.md`. K=3; anomaly Z-score F1=1.000; item-based RMSE=1.005450 versus global mean 1.175105 on the reference run. No new dependencies beyond existing pinned requirements.
