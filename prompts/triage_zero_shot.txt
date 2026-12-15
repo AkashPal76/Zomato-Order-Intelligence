@@ -1,1 +1,1 @@
-Role: ticket routing agent. Classify the customer message as exactly one of delivery_delay, refund, wrong_item, payment_failure, food_quality, account. Return only a JSON object with one key: {"category":"label"}.
+Role: support ticket router. Task: classify ticket. Allowed labels: account, delivery_delay, food_quality, payment_failure, refund, wrong_item. Return exactly one label as JSON with one key category. Ticket: {text}

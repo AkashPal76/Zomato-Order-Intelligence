@@ -1,8 +1,8 @@
 import re
-ALLOWED_DOMAINS={'zomato.example','support.zomato.example'}
-def scrub(text):
-    text=re.sub(r'[\w.+-]+@[\w-]+\.[\w.-]+','[EMAIL]',text)
+from urllib.parse import urlparse
+ALLOW={'support.example.com'}
+def sanitize(text):
+    text=re.sub(r'\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b','[EMAIL]',text)
+    text=re.sub(r'(?<!\d)(?:\d[ -]?){15}\d(?!\d)','[CARD]',text)
     text=re.sub(r'(?<!\d)\d{10}(?!\d)','[PHONE]',text)
-    text=re.sub(r'(?<!\d)(?:\d[ -]?){16}(?!\d)','[CARD]',text)
-    def link(m): return m.group(0) if m.group(2).lower() in ALLOWED_DOMAINS else '[LINK REMOVED]'
-    return re.sub(r'https?://([^/\s]+)([^\s]*)',lambda m: m.group(0) if m.group(1).lower() in ALLOWED_DOMAINS else '[LINK REMOVED]',text)
+    return re.sub(r'https?://[^\s<>]+',lambda m:m.group() if urlparse(m.group()).hostname in ALLOW else '[LINK REMOVED]',text)
