@@ -30,3 +30,6 @@ The four split files contain cleaned orders plus `is_value_outlier`; only the im
 
 ## Part B Stage 1 — ETA regression
 From the repository root, install the pinned requirements and run `python -m scripts.partB_eta`. This uses the original Part A split (not the imputed files), writes `experiments/experiment_log.csv`, `reports/partB_eta_model.md` and `models/eta_pipeline.joblib`. Model selection uses training-only five-fold CV. The fixed ETA validation split is used for diagnostics and early stopping. The final model assumes preparation estimate and rider load are available at order time. Never load untrusted joblib files. Run from the root because feature engineering reads the restaurant lookup by relative path.
+
+## Part B Stage 2 — Cancellation risk
+Run `python -m scripts.partB_cancel` from the repository root after installing requirements. It uses the original Part A split, selects by stratified CV average precision, tunes the threshold on training OOF probabilities and writes the cancellation report, cost sweep, pipeline and threshold JSON. SHAP explains XGBoost raw margins. The weighted model scores are not necessarily calibrated probabilities. Never load untrusted joblib files.

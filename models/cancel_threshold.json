@@ -1,0 +1,6 @@
+{
+  "threshold": 0.59,
+  "model": "XGBoost",
+  "cost_fn": 120,
+  "cost_fp": 15
+}
