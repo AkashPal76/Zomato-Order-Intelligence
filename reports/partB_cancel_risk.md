@@ -3,16 +3,7 @@
 Positive class: cancelled=1. Train counts: [8942, 626]; test counts: [2235, 157] (negative, positive). Dummy accuracy: 0.934365; no-skill PR-AUC: 0.065635. PR-AUC is reported as average precision. Accuracy is dominated by negatives; ROC-AUC can obscure false positives in rare-event settings. PR-AUC focuses on positive retrieval and precision.
 
 ## Leakage audit
-Deliberately leaky logistic test ROC-AUC: 0.998096. Refund and actual delivery time are post-order outcomes and excluded thereafter. Order ID and customer ID are identifiers; restaurant ID is replaced by frequency and metadata; order timestamp is replaced by time features; cancelled is target; is_value_outlier is redundant with value. Preparation time and rider load are assumed available estimates/snapshots at order time, as in ETA. Frequency counts use training inputs only, not labels.
-
-| Excluded raw column | Reason |
-|---|---|
-| order_id, customer_id | Identifiers |
-| restaurant_id | Replaced by frequency and lookup features |
-| order_ts | Replaced by time features |
-| cancelled | Target |
-| refund_issued, delivery_time_min | Post-order outcomes |
-| is_value_outlier | Redundant with basket value |
+Deliberately leaky logistic test ROC-AUC: 0.998022. Refund and actual delivery time are post-order outcomes and excluded thereafter. Order ID and customer ID are identifiers; restaurant ID is replaced by frequency and metadata; order timestamp is replaced by time features; cancelled is target; is_value_outlier is redundant with value. Preparation time and rider load are assumed available estimates/snapshots at order time, as in ETA. Frequency counts use training inputs only, not labels.
 
 ## Logistic diagnostics
 
@@ -256,4 +247,4 @@ Lowest: order 110665, probability 0.052020, base 0.000445, raw margin -2.902703,
 
 Operations: num__rider_load lowers estimated cancellation risk most among the individual contributions; this is not causal evidence.
 
-SHAP additivity passed for all three orders. Saved model: 25212 bytes; SHA256 2c9664b65803ba02ae7e6e9a73f7118d285e9413a830af11ff477c0956b165d0. Reload prediction assertion passed. Never load untrusted joblib files.
+SHAP additivity passed for all three orders. Saved model: 26277 bytes; SHA256 ec62ad2b237800ab89d6d9d3357fe4b424d8b21d3b54f5413730a3f055c56d29. Reload prediction assertion passed. Never load untrusted joblib files.
