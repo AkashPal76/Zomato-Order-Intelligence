@@ -153,4 +153,4 @@ Distance bands: short <=3 km, medium >3 to 7 km, long >7 km.
 Long-distance residual spread (5.59) is larger than short-distance spread (3.59); communicate uncertainty accordingly. Typical absolute error is 3.54 minutes. The least reliable distance segment is distance missing; synthetic data and assumed live features limit real-world generalisation.
 
 ## Artifact
-SHA-256: `726c787642d8f94a209083a2f1c1e1bcfdee1004a724e2696b3aabdbe0b85c54`; bytes: 3712. Reload prediction check passed. Never load untrusted joblib files.
+SHA-256: `8a1e632b185c98d59376f49d635e5388ddbb1718f470f7007dd23bdff722f956`; bytes: 3492. Reload prediction check passed. Never load untrusted joblib files.

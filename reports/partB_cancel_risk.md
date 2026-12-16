@@ -247,4 +247,4 @@ Lowest: order 110665, probability 0.052020, base 0.000445, raw margin -2.902703,
 
 Operations: num__rider_load lowers estimated cancellation risk most among the individual contributions; this is not causal evidence.
 
-SHAP additivity passed for all three orders. Saved model: 26277 bytes; SHA256 ec62ad2b237800ab89d6d9d3357fe4b424d8b21d3b54f5413730a3f055c56d29. Reload prediction assertion passed. Never load untrusted joblib files.
+SHAP additivity passed for all three orders. Saved model: 25212 bytes; SHA256 9f6d0289c058ed81572a435517b88ffe0293609ef8ad94e32fec4ddaabdf5686. Reload prediction assertion passed. Never load untrusted joblib files.
