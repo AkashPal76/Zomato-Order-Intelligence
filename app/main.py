@@ -1,31 +1,149 @@
-import json, time
+import hashlib, json, os, time
+from datetime import datetime
 from pathlib import Path
-import joblib, pandas as pd
-from fastapi import FastAPI
-from pydantic import BaseModel, Field
+from contextlib import asynccontextmanager
 from typing import Literal
+import joblib
+import pandas as pd
+from fastapi import FastAPI, Request
+from pydantic import BaseModel, Field, ConfigDict
 from app.support import Assistant
+from mlops.monitoring import Metrics
+from src.features import build_features
 
-app=FastAPI(title='Zomato Order Intelligence API'); eta=joblib.load('models/eta_pipeline.joblib'); cancel=joblib.load('models/cancel_pipeline.joblib'); threshold=json.loads(Path('models/cancel_threshold.json').read_text())['threshold']; assistant=Assistant()
+
 class Order(BaseModel):
-    order_id:int=1; customer_id:int=1; restaurant_id:int=1; order_ts:str='2026-02-01 20:00'; city:str='Bengaluru'; items:int=Field(ge=1); order_value_inr:float; distance_km:float; prep_time_min:float; rider_load:float; weather:Literal['clear','rain','heavy_rain']; payment_mode:str='upi'; promo_used:int=0
-class Question(BaseModel): question:str
-def frame(x): return pd.DataFrame([x.model_dump()])
-def log(endpoint,pred,latency):
- Path('logs').mkdir(exist_ok=True)
- with open('logs/predictions.jsonl','a',encoding='utf-8') as f:
-  f.write(json.dumps({'timestamp':time.time(),'model_version':'v1','endpoint':endpoint,'prediction':pred,'confidence':1.0,'latency_ms':latency})+'\n')
-@app.get('/')
-def root(): return {'message':'Zomato Order Intelligence API'}
-@app.get('/health')
-def health(): return {'status':'ok'}
-@app.get('/info')
-def info(): return {'models':['eta_pipeline','cancel_pipeline'],'model_version':'v1','features':'shared src.features.build_features'}
-@app.post('/predict/eta')
-def eta_predict(x:Order):
- t=time.perf_counter(); p=float(eta.predict(frame(x))[0]); ms=(time.perf_counter()-t)*1000; log('/predict/eta',p,ms); return {'eta_minutes':p,'model_version':'v1'}
-@app.post('/predict/cancel-risk')
-def cancel_predict(x:Order):
- t=time.perf_counter(); p=float(cancel.predict_proba(frame(x))[0,1]); flag=int(p>=threshold); ms=(time.perf_counter()-t)*1000; log('/predict/cancel-risk',flag,ms); return {'cancel_probability':p,'flag':flag,'threshold':threshold,'model_version':'v1'}
-@app.post('/support/ask')
-def support(x:Question): return assistant.answer(x.question)
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    restaurant_id: int = Field(ge=1, le=240)
+    order_ts: datetime
+    city: Literal["Bengaluru", "Delhi", "Mumbai", "Hyderabad", "Pune"]
+    items: int = Field(ge=1)
+    order_value_inr: float = Field(gt=0)
+    distance_km: float = Field(gt=0)
+    prep_time_min: float = Field(gt=0)
+    rider_load: int = Field(ge=0)
+    weather: Literal["clear", "rain", "heavy_rain"]
+    payment_mode: Literal["upi", "card", "wallet", "cod"]
+    promo_used: Literal[0, 1]
+
+
+class Question(BaseModel):
+    question: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+
+
+ETA = "/predict/eta"
+CANCEL = "/predict/cancel-risk"
+ASK = "/support/ask"
+
+
+@asynccontextmanager
+async def lifespan(app):
+    state = app.state
+    state.metrics = Metrics()
+    state.models = {}
+    state.info = {}
+    rule = Path("models/cancel_threshold.json")
+    state.threshold = json.loads(rule.read_text())["threshold"]
+    for endpoint, name in [(ETA, "eta"), (CANCEL, "cancel")]:
+        path = Path(f"models/{name}_pipeline.joblib")
+        pipeline = joblib.load(path)
+        if (
+            pipeline[0].func is not build_features
+            or not pipeline[0].kw_args["freq_counts"]
+        ):
+            raise ValueError("Missing training transform")
+        state.models[endpoint] = pipeline
+        version = hashlib.sha256(
+            path.read_bytes() + (rule.read_bytes() if endpoint == CANCEL else b"")
+        ).hexdigest()[:12]
+        state.info[endpoint] = dict(
+            name=type(pipeline[-1]).__name__,
+            version=version,
+            features=list(Order.model_fields),
+            encoded_features=pipeline[1].get_feature_names_out().tolist(),
+        )
+    neural = os.getenv("SUPPORT_NEURAL") == "1"
+    state.assistant = Assistant(neural)
+    state.info[ASK] = dict(
+        name="MiniLM" if neural else "TF-IDF",
+        version="semantic-v1" if neural else "lexical-v1",
+        features=["question"],
+        available=state.assistant.retriever is not None,
+    )
+    yield
+
+
+app = FastAPI(title="Order Intelligence", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def monitor(request: Request, call_next):
+    endpoint = request.url.path
+    if endpoint not in app.state.info or request.method != "POST":
+        return await call_next(request)
+    start = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        prediction, confidence = getattr(request.state, "result", (None, None))
+        app.state.metrics.record(
+            endpoint,
+            app.state.info[endpoint]["version"],
+            prediction,
+            confidence,
+            (time.perf_counter() - start) * 1000,
+            status,
+        )
+
+
+@app.get("/")
+def root():
+    return {"message": "Welcome to Order Intelligence"}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/info")
+def info():
+    return app.state.info
+
+
+@app.post(ETA)
+def eta(x: Order, request: Request):
+    value = float(app.state.models[ETA].predict(pd.DataFrame([x.model_dump()]))[0])
+    request.state.result = (value, None)
+    return dict(eta_minutes=value, model_version=app.state.info[ETA]["version"])
+
+
+@app.post(CANCEL)
+def cancel(x: Order, request: Request):
+    score = float(
+        app.state.models[CANCEL].predict_proba(pd.DataFrame([x.model_dump()]))[0, 1]
+    )
+    flag = int(score >= app.state.threshold)
+    request.state.result = (
+        {"flag": flag, "score": score},
+        score if flag else 1 - score,
+    )
+    return dict(
+        cancel_probability=score,
+        flag=flag,
+        threshold=app.state.threshold,
+        model_version=app.state.info[CANCEL]["version"],
+    )
+
+
+@app.post(ASK)
+def support(x: Question, request: Request):
+    result = app.state.assistant.answer(x.question)
+    request.state.result = (
+        "refused" if result["refused"] else "answered",
+        result.get("similarity"),
+    )
+    return result
