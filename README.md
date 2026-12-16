@@ -179,7 +179,7 @@ The validation rows were part of the original preprocessing fit, so validation i
 | Model | Threshold source | Test AP | Recall | Precision | Cost per 1,000 |
 | --- | --- | ---: | ---: | ---: | ---: |
 | XGBoost | Out-of-fold, 0.59 | 0.3411 | 60.51% | 23.00% | ₹5,104.52 |
-| Neural network | Validation, 0.69 | 0.2521 | 39.49% | 23.13% | ₹6,057.69 |
+| Neural network | Validation, 0.69 | 0.2522 | 39.49% | 23.13% | ₹6,057.69 |
 
 The network's small precision gain did not offset its lower recall. XGBoost cost about ₹953 less per 1,000 orders and already has order-level explanations. It is the recommended model for confirmation decisions.
 
