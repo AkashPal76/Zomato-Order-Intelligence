@@ -130,6 +130,6 @@ In repeated sampling, approximately 95% of intervals constructed this way would 
 
 Type I error: conclude clear and rain delivery times differ when the null is true. Type II error: fail to detect a real difference.
 
-## Student interpretation
+## Operational implications
 
-Review these computed findings and add your own business interpretation before submission.
+Consider weather and distance when quoting an ETA. The city comparison alone does not justify a blanket surcharge or delay adjustment, and payment associations do not establish causation.
