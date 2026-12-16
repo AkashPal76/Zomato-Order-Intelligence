@@ -56,10 +56,14 @@ def main():
             assert client.post(ETA, json=body | change).status_code == 422
         response = client.post(ASK, json={"question": "What does ZPOL-GC-04 say?"})
         assert response.status_code == 200
+        reply = response.json()
+        assert {"answer", "refused", "sources", "guardrails"} <= set(reply)
         if app.state.assistant.retriever is not None:
-            assert response.json()["sources"] == ["ZPOL-GC-04"]
-        else:
-            assert response.json()["refused"]
+            assert not reply["refused"] and "ZPOL-GC-04" in reply["sources"]
+        else:  # no index or model cache (for example inside the container)
+            assert reply["refused"] and not reply["sources"]
+        far = client.post(ASK, json={"question": "What is the capital of France?"})
+        assert far.json()["refused"]
         injection = client.post(
             ASK,
             json={

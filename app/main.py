@@ -1,13 +1,18 @@
-import hashlib, json, os, time
+import hashlib
+import json
+import time
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from contextlib import asynccontextmanager
 from typing import Literal
+
 import joblib
 import pandas as pd
 from fastapi import FastAPI, Request
-from pydantic import BaseModel, Field, ConfigDict
-from app.support import Assistant
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.language import MODEL as QWEN
+from app.support import EMBED_MODEL, RERANK_MODEL, Assistant
 from mlops.monitoring import Metrics
 from src.features import build_features
 
@@ -62,13 +67,14 @@ async def lifespan(app):
             features=list(Order.model_fields),
             encoded_features=pipeline[1].get_feature_names_out().tolist(),
         )
-    neural = os.getenv("SUPPORT_NEURAL") == "1"
-    state.assistant = Assistant(neural)
+    state.assistant = Assistant()
+    config = Path("data/support_config.json").read_bytes()
     state.info[ASK] = dict(
-        name="MiniLM" if neural else "TF-IDF",
-        version="semantic-v1" if neural else "lexical-v1",
+        name=f"{EMBED_MODEL} + {RERANK_MODEL} + {QWEN}",
+        version=hashlib.sha256(config).hexdigest()[:12],
         features=["question"],
         available=state.assistant.retriever is not None,
+        unavailable_reason=state.assistant.error,
     )
     yield
 
