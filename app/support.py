@@ -26,7 +26,12 @@ STORE = "chroma_store"
 DIM = 384
 RRF_K = 60
 RETRIEVERS = ["Dense (MiniLM)", "BM25", "Hybrid (RRF)", "Cross-encoder"]
-UNKNOWN = re.compile(r"\b(do not|don't|cannot|can't) (know|find|answer)|not in the context", re.I)
+UNKNOWN = re.compile(
+    r"\b(do not|don't|cannot|can't) (know|find|answer)\b"
+    r"|\b(do not|don't) have\b[^.]{0,30}\binformation\b"
+    r"|not in the context",
+    re.I,
+)
 
 
 def tokens(text):

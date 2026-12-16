@@ -206,11 +206,20 @@ def report(run):
     fixed, broke = int(((z != yy) & (f == yy)).sum()), int(((z == yy) & (f != yy)).sum())
     per_class = {c: (int(((z == yy) & (yy == c)).sum()), int(((f == yy) & (yy == c)).sum())) for c in labels}
     moved = ", ".join(f"{c} {a}→{b}" for c, (a, b) in per_class.items() if a != b)
+    if fixed == broke == 0:
+        effect = (
+            f"Both prompts gave identical predictions on all 100 tickets ({np.mean(z == yy):.0%} accuracy each), so the six examples changed nothing measurable here. "
+            "Both prompts already define each label with the vocabulary of the generator's 30 base complaints (OTP, debited, stale, missing), which makes this sample easy; "
+            "examples would matter more for wording the definitions do not anticipate, and this templated sample cannot show that."
+        )
+    else:
+        effect = (
+            f"The few-shot prompt corrected {fixed} zero-shot errors and broke {broke} previously correct decisions "
+            f"(correct predictions per class, zero-shot→few-shot: {moved}). "
+        )
     out.append(
-        f"**What the examples changed.** The few-shot prompt corrected {fixed} zero-shot errors and broke {broke} previously correct decisions "
-        f"(correct predictions per class, zero-shot→few-shot: {moved or 'no change'}). "
-        "The examples show the exact label strings next to short, ambiguous complaints, which mainly helps tickets whose wording overlaps two queues "
-        "(for example a missing item that also mentions money). The 600 tickets come from 30 base complaints, so gains on this sample may not carry over to real, more varied text."
+        "**What the examples changed.** " + effect
+        + " The 600 tickets come from 30 base complaints, so neither figure says much about real, more varied text."
     )
 
     # index
@@ -273,7 +282,15 @@ def report(run):
         "too high a threshold refuses customers whose question the corpus does answer, pushing them to human support. These are tuning figures on 24 questions, not an independent estimate.",
     ]
     oos_rows = [[q, a["refused"], round(a.get("similarity", 0), 4), a["answer"]] for q, a in zip(oos, run["oos_answers"])]
-    out += ["Out-of-scope behaviour at the chosen threshold:", md(pd.DataFrame(oos_rows, columns=["Question", "Refused", "Top similarity", "Response"]))]
+    by_gate = sum(not a["guardrails"].get("similarity_passed", False) for a in run["oos_answers"])
+    by_model = sum(bool(a["guardrails"].get("model_declined")) for a in run["oos_answers"])
+    out += [
+        "Out-of-scope behaviour at the chosen threshold, end to end:",
+        md(pd.DataFrame(oos_rows, columns=["Question", "Refused", "Top similarity", "Response"])),
+        f"The similarity guardrail alone refused {by_gate} of {len(oos)}; for {by_model} more, Qwen answered that the context does not contain the information, "
+        "and the assistant replaced that reply with the exact refusal string. The threshold is the safety net for far-domain questions; near-domain questions "
+        "share enough vocabulary to pass it and rely on the grounded prompt.",
+    ]
 
     # guards
     rows = []
