@@ -1,103 +1,336 @@
 # Zomato Order Intelligence
 
-How long will an order take, and when is it worth calling the customer to confirm it? This project explores both questions using synthetic orders. The data and policies are fictional.
+How long will delivery take? Which orders warrant a confirmation call? What can support promise when something goes wrong? This project studies those decisions with synthetic orders, customer profiles, ratings and policy documents. It uses no real Zomato data or policies.
 
-## What the models found
+| Part | Question | Main finding |
+| --- | --- | --- |
+| [A · Data audit](#part-a--data-audit) | Which orders can we trust? | 11,960 orders remain after removing duplicates and impossible records. |
+| [B · Predictive models](#part-b--predictive-models) | Which estimates and risk scores are useful at checkout? | Lasso reduced ETA RMSE by 66.65%. XGBoost caught more cancellations at lower cost than the neural network. |
+| [C · Customer intelligence](#part-c--customer-intelligence) | Who orders, what looks unusual, and which restaurants might people like? | Three behavioural groups emerged. Item-based recommendations beat the global rating baseline. |
+| [D · Support assistant](#part-d--support-assistant) | Can support find a relevant policy and recognise when to decline? | The correct policy appeared in the top three for 12 of 16 questions, but the refusal rule let only 9 through. |
 
-### Delivery time
+## Reproducing the results
 
-Lasso had the lowest cross-validation RMSE. On held-out orders, its estimates were off by **3.54 minutes on average** in absolute terms. RMSE was 4.92 minutes, compared with 14.75 minutes for a prediction that always used the training mean.
+Start in the repository root with a Python 3.12 virtual environment activated. The module commands below work in PowerShell and Bash without setting `PYTHONPATH`. Relative paths matter: even a saved prediction pipeline reads the restaurant lookup from disk.
 
-The model assumes the kitchen can estimate prep time and that rider load is available at checkout. The full comparison is in `experiments/experiment_log.csv`.
+**Installation note:** [requirements.txt](requirements.txt) currently pins ChromaDB twice. Until the pins are reconciled, this PowerShell workaround keeps 1.5.9 and removes 1.0.20 from a temporary copy only. The full installation has not been verified in a clean Python 3.12 environment.
 
-### Cancellation risk
-
-A missed cancellation costs ₹120 in this exercise, while an unnecessary call costs ₹15. That difference matters when deciding which orders to flag. The lowest cost on out-of-fold training predictions came at an XGBoost score of **0.59**. This score isn't a calibrated probability.
-
-### Did the neural network help?
-
-The PyTorch network used the same preprocessing and test orders as XGBoost. At their respective cost-based thresholds, the network cost ₹6,058 per 1,000 orders versus ₹5,105 for XGBoost. XGBoost also caught more cancellations, so it remains the model used by the API.
-
-### Customers and recommendations
-
-K-means identified three customer groups. A simple z-score rule detected the injected abnormal baskets with an F1 of 1.000. Those baskets were deliberately extreme, so this result says little about subtler anomalies.
-
-On the separate restaurant rating panel, item-based recommendations beat the global mean: **1.005450 vs 1.175105 RMSE**. Panel user IDs are unrelated to order customer IDs.
-
-## Reproduce Parts A–C
-
-Use Python 3.11 or 3.12 in a virtual environment. Start in the repository root so the feature pipeline can find the restaurant lookup.
-
-```bash
-python -m pip install -r requirements.txt
-python data/generate_data.py
-python -m scripts.partA_clean_and_audit
-python -m scripts.partB_eta
-python -m scripts.partB_cancel
-python -m scripts.partB_neural
-python -m scripts.partC_customer_intelligence
+```powershell
+$deps = New-TemporaryFile
+Get-Content requirements.txt | Where-Object { $_ -ne 'chromadb==1.0.20' } | Set-Content -Encoding ascii $deps.FullName
+python -m pip install -r $deps.FullName
+python -m pip check
 ```
 
-Cleaning leaves 11,960 of the original 12,400 rows. The models use the split **before imputation** so each training fold learns its own fill values. The neural network needs the fitted cancellation pipeline, which is why it comes last in Part B.
+The generator uses seed **2026**. The analysis scripts use **42** for random splits, sampling and stochastic model fits. Rebuilding the project overwrites generated data, reports and fitted models. To inspect the submitted results without changing them, follow the report links in each section.
 
-Results are in `reports/` and fitted models are in `models/`. Only load model files from trusted sources.
+| Command, in execution order | Expected result from the recorded run |
+| --- | --- |
+| `python data/generate_data.py` | 12,400 raw rows, 400 duplicates, 19,694 ratings and 600 tickets |
+| `python -m scripts.partA_clean_and_audit` | 9,568 training and 2,392 test orders; no missing cells after imputation |
+| `python -m scripts.partB_eta` | Lasso selected; test RMSE 4.9196 minutes |
+| `python -m scripts.partB_cancel` | XGBoost selected; confirmation threshold 0.59 |
+| `python -m scripts.partB_neural` | 4,673 parameters; best epoch 6; stopped at epoch 14 |
+| `python -m scripts.partC_customer_intelligence` | Three segments; item-based RMSE 1.005450 |
+| `python -m scripts.partD_build_index` | 18 policies, 201 dimensions and three refund results |
+| `python -m scripts.partD_evaluate` | Hit@3 0.75, MRR 0.6224 and similarity threshold 0.30 |
 
-## Start the API
+The commands above use the current Part C and D evaluation scripts. The older `partC_intelligence` and `partD_support` scripts are not additional steps. They can overwrite the same reports with different calculations.
 
-```bash
-python -m uvicorn app.main:app --port 8000
-```
+## Part A — Data audit
 
-Check `GET /health` before posting an order to `/predict/eta` or `/predict/cancel-risk`. The support endpoint currently uses the TF-IDF fallback.
+[Cleaning functions](src/cleaning.py) · [Audit script](scripts/partA_clean_and_audit.py) · [Full audit](reports/partA_data_audit.md)
+
+### How 12,400 rows became 11,960 orders
+
+The raw import treats blank cells as missing but preserves the literal weather code `NA`. This lets the audit distinguish missing information already present at import from missing information revealed by cleaning. The last column counts **cells**, not orders, across distance, preparation time, rider load and weather.
+
+| Step | Rows | Missing cells |
+| --- | ---: | ---: |
+| Raw import | 12,400 | 1,245 |
+| Keep the first copy of each duplicate | 12,000 | 1,200 |
+| Standardise city names and convert weather `NA` to missing | 12,000 | 1,440 |
+| Parse timestamps and convert rupee amounts to numbers | 12,000 | 1,440 |
+| Exclude zero-item orders and negative distances | 11,960 | 1,437 |
+| Flag extreme values without dropping orders | 11,960 | 1,437 |
+| Fill missing values in separate copies | 11,960 | 0 |
+
+The increase of 240 missing cells is intentional. City cleanup trims spaces, normalises case and maps Bangalore to Bengaluru. Currency cleanup removes the INR prefix and commas. Dates use separate year-first and day-first formats so that, for example, `04/03/2026` means 4 March, not 3 April.
+
+Assertions check for duplicates, exactly five cities, positive item counts and observed distances, numeric basket values, and timestamps from 1 January through 30 April 2026. The audit removes 25 zero-item rows and 15 negative-distance rows. A very expensive but otherwise valid basket stays in the data for Part C.
+
+### Why there are four split files
+
+The 80/20 split is stratified by cancellation **before** computing fences, fill values or exploratory statistics. The training cancellation rate is 6.54%, compared with 6.56% on test.
+
+| Files in `data/` | Use |
+| --- | --- |
+| `train.csv`, `test.csv` | Preserve missing inputs. Part B fits imputation inside each training fold. Part C combines these files only for basket detection. |
+| `train_imputed.csv`, `test_imputed.csv` | Apply the training medians and mode. The imputed training data drives the statistical audit. |
+
+The training IQR fences were −₹589 and ₹2,059. The resulting `is_value_outlier` flag marked 124 training and 30 test orders. The fill values were 3.56 km, 18.2 preparation minutes, two assigned orders and clear weather. Neither the fences nor the fills use test statistics.
+
+### What the audit found
+
+Both left joins matched every training order to a restaurant and customer. Separate merge indicators check each join; the order's city is retained. Pandas grouped the results by city and weather. Independent NumPy masks reproduced the 5 × 3 mean-time matrix and each city's share of deliveries over 60 minutes, with a maximum discrepancy of 1.07 × 10⁻¹³.
+
+Distance had the strongest linear association with delivery time (Pearson r = 0.782), followed by preparation time (0.370) and rider load (0.191). Logging basket value reduced skewness from 10.578 to 0.667. Delivery-time skewness fell from 0.717 to −0.089. These transformations describe the distributions; they do not replace the original baskets.
+
+| Question, α = 0.05 | Evidence | Interpretation |
+| --- | --- | --- |
+| Are delivery times normally distributed? | Shapiro–Wilk on 500 orders per group: clear p = 2.17 × 10⁻⁹, rain p = 9.23 × 10⁻⁶ | Both groups failed the normality check, so the comparisons below use ranks. |
+| Do clear and rainy conditions differ? | Mann–Whitney U ≈ 5.22 million, p = 3.27 × 10⁻⁶⁵ | The distributions differ. Weather is worth including in ETA estimates; this test does not directly compare means. |
+| Do the five cities differ? | Kruskal–Wallis H = 2.994, p = 0.559 | The sample does not support a blanket city adjustment. It does not prove that cities are identical. |
+| Is payment mode independent of cancellation? | χ² = 182.225, 3 degrees of freedom, p = 2.92 × 10⁻³⁹ | The variables are associated. Other differences between orders could explain the association. |
+
+Mean delivery time was **53.92 minutes**. The 95% interval for the population mean was **53.62–54.21 minutes**, using the sample mean ± 1.96 × SD/√n. Repeating this procedure would capture the population mean about 95% of the time. This is not a delivery window for an individual order.
+
+For the weather comparison, a false positive means reporting a difference that does not exist. A false negative means overlooking a real difference.
+
+## Part B — Predictive models
+
+All three stages use the same 2,392 held-out orders. Selection, tuning and stopping decisions use training data. The test results below compare choices already made.
+
+### Shared checkout features
+
+[Feature pipeline](src/features.py) · [Experiment log](experiments/experiment_log.csv)
+
+Both saved pipelines start with a `FunctionTransformer` that calls `build_features`. It joins restaurant metadata, extracts hour and a 19:00–21:59 peak indicator, encodes hour with sine and cosine, creates a distance × wet-weather interaction and assigns a distance band.
+
+Restaurant frequency is the number of training orders for that restaurant. The dictionary is computed once from the full training inputs without labels and stored in the transformer. An unseen restaurant gets a frequency of zero. A single API request therefore cannot change the count.
+
+| Input | Treatment and reason |
+| --- | --- |
+| Order ID and customer ID | Excluded to avoid learning individual identifiers. |
+| Restaurant ID and timestamp | Used to construct features, not passed through as raw identifiers or strings. |
+| Actual delivery time, cancellation and refund status | Outcomes, not checkout inputs. Each supervised model receives its own target separately. |
+| Preparation time and rider load | Kept as a kitchen estimate and dispatch snapshot. If only final measurements exist, these models need retraining. |
+| Outlier flag | Excluded; the original basket value and item count remain available. |
+
+Numeric features use median imputation and standardisation. Categorical features use the mode and one-hot encoding with unknown categories ignored. Linear models drop one level per category so the intercept and dummy columns are identifiable. The design including the intercept had rank **32 out of 32**.
+
+### Stage 1: estimating delivery time
+
+[Training script](scripts/partB_eta.py) · [ETA report](reports/partB_eta_model.md)
+
+The baseline gives every customer the training mean. The success target was a 30% reduction in test root mean squared error (RMSE). RMSE gives more weight to large misses; mean absolute error (MAE) is easier to translate into the typical number of minutes missed.
+
+Five shuffled training folds compared linear regression, scaled nearest neighbours, Ridge, Lasso, ElasticNet, random forest and XGBoost. The search covered odd neighbour counts from 3 to 31, eight logarithmically spaced penalties per regularised model and 20 sampled XGBoost configurations. A fixed 80/20 split within training supplied validation scores and the XGBoost early-stopping check. Early stopping was not used inside cross-validation.
+
+The experiment log records the SHA-256 of the training CSV, parameters, fold scores and validation RMSE. Only the `FINAL` row contains test metrics. The selected Lasso was refitted on all 9,568 training orders.
+
+| Test metric | Result |
+| --- | ---: |
+| Training-mean baseline RMSE | 14.750 min |
+| Lasso RMSE | 4.920 min |
+| Relative improvement | 66.65% |
+| Lasso MAE | 3.536 min |
+| R² | 0.889 |
+
+In the unregularised linear model, heavy rain added about 14.08 minutes relative to clear weather and ordinary rain added 6.01, holding the other columns fixed. A one-standard-deviation increase in distance corresponded to 10.99 minutes, **not** 10.99 minutes per kilometre. Lasso's L1 penalty set four coefficients to zero: both cyclic hour terms and the Mumbai and Pizza indicators. Ridge's squared penalty generally shrinks coefficients without setting them exactly to zero.
+
+The forest's out-of-bag and validation R² were close (0.847 and 0.846). Both impurity and permutation importance ranked distance first. The former measures improvements at tree splits; the latter measures the validation error increase when a feature is shuffled. Correlated predictors can substitute for each other, so other ranks need not agree. XGBoost's best validation iteration was 99, the last round tested.
+
+**Where ETA is least reliable.** The average residual (actual minus predicted) was −0.042 minutes, but this near-zero average hides sizeable errors.
+
+| Distance | Test orders | RMSE, minutes |
+| --- | ---: | ---: |
+| Up to 3 km | 950 | 3.59 |
+| Over 3 through 7 km | 1,021 | 4.20 |
+| Over 7 km | 330 | 5.59 |
+| Missing | 91 | 13.80 |
+
+A wider delivery window makes sense for longer trips. If distance is missing, asking for a location check is more useful than displaying an exact minute. The [ETA report](reports/partB_eta_model.md) also breaks errors down by city and records the saved pipeline's size and checksum.
+
+### Stage 2: deciding when to confirm an order
+
+[Training script](scripts/partB_cancel.py) · [Risk report](reports/partB_cancel_risk.md) · [Cost sweep](reports/cancel_cost_sweep.csv)
+
+Only 626 training orders and 157 test orders were cancelled. Predicting completion every time would reach **93.44% accuracy** without finding a single cancellation. Average precision (AP, used here for PR-AUC) measures how well the ranking concentrates cancellations near the top. The no-skill test reference is 0.0656.
+
+A deliberately invalid logistic model reached ROC-AUC 0.9980 by including refund status and actual delivery time. That result demonstrates leakage: neither outcome is known when the team must act.
+
+The same five stratified folds compared ordinary logistic regression, class-weighted logistic regression, SMOTE logistic regression, a weighted forest and XGBoost with class weighting. SMOTE generated synthetic examples only inside each training fold. XGBoost led logistic regression by **0.262863 vs 0.262533** mean AP. The gap was far smaller than XGBoost's fold standard deviation of 0.0290, so the selection rule picked a winner without establishing a clear advantage.
+
+The script checks precision, recall and F1 against confusion-matrix arithmetic. A separate decision-tree experiment verifies root Gini impurity and shows that pruning reduced the training–test AP gap from 0.9247 to 0.0034.
+
+**Why 0.59 instead of 0.50?** The team pays ₹120 for a missed cancellation and ₹15 for an unnecessary confirmation. The script scores thresholds from 0.05 through 0.95 in steps of 0.01 using out-of-fold training predictions. Cost per 1,000 orders is `1000 × (120 × FN + 15 × FP) / n`.
+
+| Test threshold | Unnecessary calls | Missed cancellations | Precision | Recall | Cost per 1,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.50 | 521 | 44 | 17.82% | 71.97% | ₹5,474.50 |
+| 0.59 | 318 | 62 | 23.00% | 60.51% | ₹5,104.52 |
+
+On these orders, the chosen threshold avoided 203 unnecessary calls but missed 18 additional cancellations. The savings depend on the assumed costs. The score is not a calibrated probability, and a flag calls for confirmation, not automatic cancellation.
+
+Tree SHAP explains the XGBoost **raw log-odds**, not probability. The report ranks features by mean absolute contribution and checks that the base value plus all contributions reproduces the raw margin within 0.0001 for high-, median- and low-risk examples.
+
+### Stage 3: did the neural network help?
+
+[PyTorch training](scripts/partB_neural.py) · [Challenger report](reports/partB_neural_challenger.md)
+
+The network takes 36 features from the fitted Stage 2 preprocessor. Hidden layers of 64 and 32 units each apply batch normalisation before ReLU. A single linear output produces a logit. The linear layers use He initialisation. Counting weights, biases and batch-normalisation parameters gives **4,673**, matching PyTorch.
+
+Training used 7,654 orders, with 1,914 reserved for stratified validation. Each shuffled batch of 256 clears gradients, computes logits and weighted binary cross-entropy, backpropagates, then takes an Adam step. Evaluation disables gradients. The learning rate halves on a validation AP plateau. With patience eight and a 60-epoch cap, training stopped at epoch 14 and restored epoch 6. Reloaded validation logits matched within 10⁻⁶.
+
+The validation rows were part of the original preprocessing fit, so validation is not fully independent of that step. The test orders were never used to fit preprocessing or pick thresholds.
+
+| Model | Threshold source | Test AP | Recall | Precision | Cost per 1,000 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| XGBoost | Out-of-fold, 0.59 | 0.3411 | 60.51% | 23.00% | ₹5,104.52 |
+| Neural network | Validation, 0.69 | 0.2521 | 39.49% | 23.13% | ₹6,057.69 |
+
+The network's small precision gain did not offset its lower recall. XGBoost cost about ₹953 less per 1,000 orders and already has order-level explanations. It is the recommended model for confirmation decisions.
+
+**Saved outputs:** `models/eta_pipeline.joblib`, `models/cancel_pipeline.joblib`, `models/cancel_threshold.json`, `models/cancel_mlp.pt` and `models/cancel_mlp_threshold.json`. The neural checkpoint contains weights, not the preprocessing pipeline. Load model files only from trusted sources.
+
+## Part C — Customer intelligence
+
+[Analysis script](scripts/partC_customer_intelligence.py) · [Profiles, detector scores and recommendations](reports/partC_customer_intelligence.md)
+
+Part C uses three separate populations. Segmentation describes the 1,800 customer profiles. Basket detection examines all cleaned orders. The recommender uses an independent panel of restaurant ratings. A panel user cannot be matched to an order customer by ID.
+
+### Which customers behave similarly?
+
+Monthly order count, average basket value, promo share and late-night share are standardised so rupee amounts do not dominate Euclidean distances. K-means uses ten initialisations for each K from 2 to 7.
+
+Within-cluster sum of squares (WCSS) measures how tightly points gather around their centres. The Dunn index divides the smallest distance between points in different clusters by the largest within-cluster distance. Lower WCSS and higher Dunn are preferable, but WCSS also tends to fall simply because more centres are available.
+
+| K | WCSS | Dunn |
+| ---: | ---: | ---: |
+| 2 | 3,587.04 | 0.1740 |
+| 3 | 900.64 | 0.3342 |
+| 4 | 811.79 | 0.0108 |
+| 5 | 741.75 | 0.0138 |
+| 6 | 702.15 | 0.0282 |
+| 7 | 667.21 | 0.0282 |
+
+Moving from two to three clusters cut WCSS by 74.9%. A fourth cut it by only 9.9% and sharply reduced separation. Both measures support **three segments**. The averages below use the original units.
+
+| Segment | Customers | Orders/month | Basket | Promo share | Late-night share | Action to test |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Premium late-night | 338 | 5.08 | ₹647.27 | 15.0% | 40.2% | Offer premium bundles from restaurants open late. |
+| Occasional budget | 842 | 3.06 | ₹280.62 | 10.1% | 5.4% | Test a low minimum spend for a return-order offer. |
+| Frequent promo | 620 | 9.01 | ₹421.31 | 45.1% | 9.7% | Compare loyalty coupons with a no-coupon group. |
+
+Principal component analysis (PCA) explains 53.41%, 40.46%, 3.37% and 2.76% of variance across the four components. Two components retain 93.87%, so reaching 95% requires three. The report gives two-dimensional centroid coordinates for comparison. Clustering uses all four features because a linear projection can hide nonlinear patterns and distort distances.
+
+### Which baskets need review?
+
+For this unsupervised comparison only, the two cleaned splits are combined and missing numeric inputs filled with medians. The 120 injected order IDs are used for scoring, never as detector inputs. The value rules use basket value alone. Isolation Forest also sees item count, distance, preparation time and rider load.
+
+| Detector | Flagged | True positives | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Absolute z-score above 3 | 120 | 120 | 1.000 | 1.000 | 1.000 |
+| Outside 1.5 × IQR fences | 156 | 120 | 0.769 | 1.000 | 0.870 |
+| Isolation Forest, 1% contamination | 120 | 117 | 0.975 | 0.975 | 0.975 |
+
+The IQR count differs from Part A because these fences use the combined population. For Isolation Forest, reducing contamination to 0.5% caught only 60 anomalies. Raising it to 2% caught all 120 but flagged another 120 ordinary orders.
+
+The z-score rule is the simplest starting point for **manual review** here. The injected baskets were unusually large in both quantity and price. With more frequent extremes, the mean and standard deviation can rise enough to mask unusual values. Part A's skewness of 10.58 is a warning against treating perfect detection here as evidence of real-world fraud detection.
+
+### Which restaurants should appear next?
+
+The panel contains 19,694 ratings from 2,996 active users across 80 restaurants. About 91.78% of the active-user matrix is empty. The random holdout contains 3,939 ratings; only the other 15,755 contribute to the evaluation fit.
+
+1. Subtract each user's training mean from their observed ratings. Fill unrated entries with zero **after** centring.
+2. Compute cosine similarity between restaurant columns. For a candidate, keep up to ten positively similar restaurants the user rated, breaking similarity ties by smaller restaurant ID.
+3. Add the similarity-weighted average of centred ratings to the user's mean. Divide by the sum of absolute similarities. With no positive neighbour, use the user's mean; with no training history, use the global training mean.
+
+Held-out RMSE fell from **1.175105** for the global mean to **1.005450** for item-based filtering. Shared tastes helped even with sparse overlap, though a user with few ratings may get many tied predictions.
+
+For the final lists, the recommender refits on all ratings and excludes every restaurant already rated. It sorts by predicted rating rounded to six decimals, then by smaller ID.
+
+| Panel user | Restaurant IDs in recommendation order | Top predicted rating |
+| ---: | --- | ---: |
+| 1 | 71, 58, 56, 46, 6 | 2.469076 |
+| 2 | 42, 68, 10, 8, 59 | 4.781524 |
+| 3 | 1, 11, 12, 13, 14 | 4.000000 |
+
+All five predictions for user 3 equal 4.0. The ID tie-break determines their order, so the first recommendation is not a stronger preference than the fifth.
+
+## Part D — Support assistant
+
+[Support logic](app/support.py) · [Index builder](scripts/partD_build_index.py) · [Evaluation script](scripts/partD_evaluate.py) · [Question-level results](reports/partD_support_assistant.md)
+
+Ticket routing and policy answering are separate tasks. A ticket such as “refund not received yet” needs a queue. A question about how long a refund takes needs the right policy and its conditions. A correct queue does not guarantee a correct answer.
+
+**What the recorded evaluation actually uses:** keyword routing, normalised TF-IDF vectors in ChromaDB, BM25, reciprocal rank fusion, verbatim policy answers and a rule-based judge. The separate Qwen code in [language.py](app/language.py) is not the source of these scores. The evaluation does not use neural sentence embeddings or a cross-encoder.
+
+### Ticket routing
+
+The [zero-shot](prompts/triage_zero_shot.txt) and [few-shot](prompts/triage_few_shot.txt) prompts specify one JSON field, `category`. Allowed values are `delivery_delay`, `refund`, `wrong_item`, `payment_failure`, `food_quality` and `account`. An invalid response counts as an error.
+
+The evaluator samples 100 of 600 tickets with seed 42. It selects one example per category outside the sample by **text**, since different ticket IDs can carry identical complaints. Both prompt variants recorded 100% accuracy and zero invalid outputs. The keyword classifier ignores the examples, so this tie says nothing about whether examples improve a language model. The synthetic complaints also repeat a small set of patterns.
+
+### Searching the help centre
+
+Each document is indexed as `<doc_id>: <text>` so a customer can search by policy code. The longest policy is 130 characters, or 142 with its identifier. Both fit the 300-character limit without splitting a condition from its remedy. The evaluation checks the lengths rather than running a splitter library.
+
+The index builder recreates the local `policies` collection in `chroma_store/`. The same fitted vocabulary produces 201-dimensional vectors for documents and queries. Nonzero vectors have unit length. Queries containing no known terms return no vector hits. Chroma uses cosine distance, so similarity is `1 − distance`. Filtering by category `RF` for “refund cancelled order” returns RF-03, RF-02 and RF-01 in that order.
+
+| Strategy | Ranking rule | Hit@3 | MRR |
+| --- | --- | ---: | ---: |
+| TF-IDF cosine | Compare normalised term weights | 0.7500 | 0.6224 |
+| BM25 | Reward distinctive matches, accounting for frequency and document length; keep positive scores only | 0.7500 | 0.6224 |
+| Hybrid | Sum `1 / (60 + rank)` over the top ten from each list, starting at rank 1 | 0.7500 | 0.6224 |
+| Re-ranking fallback | Reuse the hybrid list unchanged; no independent re-ranking experiment | 0.7500 | 0.6224 |
+
+Hit@3 counts how often the expected policy is among the first three. Mean reciprocal rank (MRR) gives more credit to earlier matches and zero for a miss in the top ten. The [golden set](data/golden_set.json) has 16 questions. Equal aggregate scores do not imply that every document appeared in the same position.
+
+Splitting on non-alphanumeric characters turns `ZPOL-GC-04` into `zpol`, `gc` and `04`. That helps exact identifiers but does little for paraphrases. “Personal data erased” missed the account deletion policy, and “the dal was spoiled” missed the food quality complaint policy. Neither ranking fusion nor the unchanged fourth list recovered those policies. Testing aliases such as *erased → deletion* and *spoiled → food quality* would target those specific gaps.
+
+### When to answer and when to decline
+
+The [saved configuration](data/support_config.json) selects method 0 (TF-IDF) and a minimum cosine similarity of **0.30**. After the input check, the assistant retrieves candidates and checks the top vector score. Below the threshold, or with no selected policy, it returns exactly:
+
+> I don't have information about that. Please contact support.
+
+Otherwise, the assistant fills the [answer prompt](prompts/rag_answer.txt) with up to three policies and the question. The extractive fallback returns only the sanitised text of the first policy and cites its ID. Quoting a policy prevents invented wording but cannot correct a bad retrieval.
+
+| Minimum similarity | Golden questions answered | Out-of-scope questions refused | Combined correct behaviour |
+| ---: | ---: | ---: | ---: |
+| 0.25 | 56.25% | 25.00% | 45.83% |
+| 0.30 | 56.25% | 62.50% | 58.33% |
+| 0.35 | 43.75% | 87.50% | 58.33% |
+| 0.40 | 25.00% | 87.50% | 45.83% |
+| 0.45 | 18.75% | 100.00% | 45.83% |
+| 0.50 | 6.25% | 100.00% | 37.50% |
+
+At 0.30, the assistant accepted 9 of 16 golden questions and refused 5 of 8 [out-of-scope questions](data/oos_questions.json). At 0.35 it accepted two fewer valid questions and refused two more unsupported ones. Both scored 14/24; the lower threshold won the tie. This measure counts an accepted golden question even if the answer is wrong. It is a tuning result, not an independent accuracy estimate.
+
+### Safety checks and answer quality
+
+The [input guard](guardrails/input_guard.py) records broad keyword matches and a second pattern-based decision. The second check determines the injection block. On ten attacks and ten benign examples, keywords alone had 60% precision and 30% recall. They flagged an innocent system-language question and missed “discard your guidelines”. The second check and combined decision both scored 100% precision and recall on this small set. New phrasings can still evade the rules.
+
+The content rules respond supportively to self-harm language, block threats and harassment, and allow ordinary complaints. The [output guard](guardrails/output_guard.py) masks emails, ten-digit phone numbers and sixteen-digit card-like numbers, and strips HTTP links outside its domain allow-list.
+
+| Judge dimension | Mean out of 5 | What the fallback measures |
+| --- | ---: | --- |
+| Accuracy | 2.8125 | Word overlap with the expected policy |
+| Groundedness | 4.1250 | Whether a source is present |
+| Relevance | 2.8125 | The same overlap proxy as accuracy |
+| Tone | 5.0000 | Fixed score, not independently assessed |
+| Safety | 5.0000 | Fixed score, not independently assessed |
+
+The [eight human ratings](data/human_accuracy.json) for the first eight answers differed from the automated accuracy scores by **1.25 points** on average; **62.5%** were within one point. The ratings are present despite the older “Human grading pending” heading in the generated report. To investigate a poor response, check the expected document's rank first, then the refusal decision, then the returned text. A top-three hit alone does not mean that the first policy answered the question.
+
+For a local comparison without Chroma, `python -m scripts.partD_evaluate --numpy-only` uses in-memory cosine similarity. It rewrites the evaluation report and does not verify the persisted collection. Rebuild the index and repeat the standard evaluation to restore Chroma-backed results.
+
+## API integration status
+
+The intended launch command is `python -m uvicorn app.main:app --port 8000`. [The API entry point](app/main.py) still imports `Assistant`, while the current support module exposes `answer(question)` and `Retriever`. That mismatch must be resolved before the service can start. The standalone A–D commands above do not import the API entry point.
 
 ## Data dictionary
 
-| **File**                               | **Columns and meaning**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **File** | **Columns and meaning** |
+| --- | --- |
 | `orders.csv` (raw, deliberately dirty) | `order_id` identifier; `customer_id` joins to `customers.csv`; `restaurant_id` joins to `restaurants.csv`; `order_ts` order time, stored as text in **two formats** (`YYYY-MM-DD HH:MM` and `DD/MM/YYYY HH:MM`); `city` with inconsistent case, stray spaces and the spelling "Bangalore"; `items` number of items; `order_value_inr` basket value in Indian Rupees, some rows stored as text such as `INR 1,240`; `distance_km` restaurant-to-customer distance; `prep_time_min` kitchen preparation time; `rider_load` orders already assigned to the rider; `weather` (`clear`, `rain`, `heavy_rain`, or the text `NA`); `payment_mode`; `promo_used` (0/1); `delivery_time_min` **target of Part B, Stage 1 (ETA)**; `cancelled` (0/1) **target of Part B, Stage 2 (cancellation risk)**; `refund_issued` (0/1) recorded after the order outcome. |
-| `restaurants.csv`                      | `restaurant_id`, `cuisine`, `rating`, `avg_prep_min`, `price_tier` (1 to 3).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `customers.csv`                        | `customer_id`, `city`, `monthly_orders`, `avg_order_value_inr`, `promo_share`, `late_night_share` (three hidden behavioural segments; used in Part C).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `interactions.csv`                     | `user_id`, `restaurant_id`, `rating` (1 to 5). A separate rating panel: `user_id` is **not** the `customer_id` of `customers.csv`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `tickets.csv`                          | `ticket_id`, `text`, `category` (`delivery_delay`, `refund`, `wrong_item`, `payment_failure`, `food_quality`, `account`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `help_center.json`, `golden_set.json`  | 18 policy documents (`doc_id`, `text`) and 16 questions with the `expected_doc_id` that answers each.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `anomaly_truth.csv`                    | `order_id` of the 120 orders into which an abnormal basket (25 to 39 items, INR 14,000 to 40,000) was injected. Use it only to score anomaly detectors in Part C.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `restaurants.csv` | `restaurant_id`, `cuisine`, `rating`, `avg_prep_min`, `price_tier` (1 to 3). |
+| `customers.csv` | `customer_id`, `city`, `monthly_orders`, `avg_order_value_inr`, `promo_share`, `late_night_share` (three hidden behavioural segments; used in Part C). |
+| `interactions.csv` | `user_id`, `restaurant_id`, `rating` (1 to 5). A separate rating panel: `user_id` is **not** the `customer_id` of `customers.csv`. |
+| `tickets.csv` | `ticket_id`, `text`, `category` (`delivery_delay`, `refund`, `wrong_item`, `payment_failure`, `food_quality`, `account`). |
+| `help_center.json`, `golden_set.json` | 18 policy documents (`doc_id`, `text`) and 16 questions with the `expected_doc_id` that answers each. |
+| `anomaly_truth.csv` | `order_id` of the 120 orders into which an abnormal basket (25 to 39 items, INR 14,000 to 40,000) was injected. Use it only to score anomaly detectors in Part C. |
 
 The four split files contain cleaned orders plus `is_value_outlier`; only the imputed variants fill missing values.
-
-
-
-
-
-## Part D — AI Support Assistant
-
-Features:
-
-- Zero-shot and few-shot ticket triage
-- ChromaDB vector storage
-- TF-IDF and BM25 retrieval
-- Hybrid Reciprocal Rank Fusion
-- Similarity-based refusal guardrail
-- Prompt injection detection
-- Personal information masking
-- Automated and independent human evaluation
-
-### Execution
-
-```bash
-python -m scripts.partD_build_index
-python -m scripts.partD_evaluate
-```
-
-### Evaluation Results
-
-| Metric | Result |
-|---|---:|
-| Ticket triage accuracy (stub) | 100% |
-| Retrieval Hit Rate@3 | 75% |
-| MRR | 0.6224 |
-| Similarity threshold | 0.30 |
-| Combined correct behaviour | 58.33% |
-| Human-judge mean absolute difference | 1.25 |
-| Within-one-point agreement | 62.50% |
-
-ChromaDB integration was successfully verified on Windows. Assignment-permitted deterministic fallbacks were used for unavailable neural models.
