@@ -1,4 +1,4 @@
-# Zomato Order Intelligence
+# Zomato Order Intelligence (ZOI)
 
 How long will delivery take? Which orders warrant a confirmation call? What can support promise when something goes wrong? This project studies those decisions with synthetic orders, customer profiles, ratings and policy documents. It uses no real Zomato data or policies.
 
@@ -8,17 +8,18 @@ How long will delivery take? Which orders warrant a confirmation call? What can 
 | [B · Predictive models](#part-b--predictive-models) | Which estimates and risk scores are useful at checkout? | Lasso reduced ETA RMSE by 66.65%. XGBoost caught more cancellations at lower cost than the neural network. |
 | [C · Customer intelligence](#part-c--customer-intelligence) | Who orders, what looks unusual, and which restaurants might people like? | Three behavioural groups emerged. Item-based recommendations beat the global rating baseline. |
 | [D · Support assistant](#part-d--support-assistant) | Can support find a relevant policy and recognise when to decline? | The correct policy appeared in the top three for 12 of 16 questions, but the refusal rule let only 9 through. |
+| [E · Serving and oversight](#part-e--serving-and-oversight) | Can we reproduce predictions and detect changes? | Five orders matched offline predictions within 1e-9. Distance drift triggered an alert. |
 
 ## Reproducing the results
 
 Start in the repository root with a Python 3.12 virtual environment activated. The module commands below work in PowerShell and Bash without setting `PYTHONPATH`. Relative paths matter: even a saved prediction pipeline reads the restaurant lookup from disk.
 
-**Installation note:** [requirements.txt](requirements.txt) currently pins ChromaDB twice. Until the pins are reconciled, this PowerShell workaround keeps 1.5.9 and removes 1.0.20 from a temporary copy only. The full installation has not been verified in a clean Python 3.12 environment.
+For a fresh Windows CPU setup, start here instead of activating an older environment. The pinned stack uses ChromaDB 1.0.20. The CPU wheel index below is a package source, not a separate deliverable.
 
 ```powershell
-$deps = New-TemporaryFile
-Get-Content requirements.txt | Where-Object { $_ -ne 'chromadb==1.0.20' } | Set-Content -Encoding ascii $deps.FullName
-python -m pip install -r $deps.FullName
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.10.0+cpu" -r requirements.txt
 python -m pip check
 ```
 
@@ -35,7 +36,7 @@ The generator uses seed **2026**. The analysis scripts use **42** for random spl
 | `python -m scripts.partD_build_index` | 18 policies, 201 dimensions and three refund results |
 | `python -m scripts.partD_evaluate` | Hit@3 0.75, MRR 0.6224 and similarity threshold 0.30 |
 
-The commands above use the current Part C and D evaluation scripts. The older `partC_intelligence` and `partD_support` scripts are not additional steps. They can overwrite the same reports with different calculations.
+The old Part C and D entry points now delegate to the scripts above. Run each stage only once.
 
 ## Part A — Data audit
 
@@ -313,13 +314,49 @@ The content rules respond supportively to self-harm language, block threats and 
 | Tone | 5.0000 | Fixed score, not independently assessed |
 | Safety | 5.0000 | Fixed score, not independently assessed |
 
-The [eight human ratings](data/human_accuracy.json) for the first eight answers differed from the automated accuracy scores by **1.25 points** on average; **62.5%** were within one point. The ratings are present despite the older “Human grading pending” heading in the generated report. To investigate a poor response, check the expected document's rank first, then the refusal decision, then the returned text. A top-three hit alone does not mean that the first policy answered the question.
+The [eight human ratings](data/human_accuracy.json) for the first eight answers differed from the automated accuracy scores by **1.25 points** on average; **62.5%** were within one point. To investigate a poor response, check the expected document's rank first, then the refusal decision, then the returned text. A top-three hit alone does not mean that the first policy answered the question.
 
 For a local comparison without Chroma, `python -m scripts.partD_evaluate --numpy-only` uses in-memory cosine similarity. It rewrites the evaluation report and does not verify the persisted collection. Rebuild the index and repeat the standard evaluation to restore Chroma-backed results.
 
-## API integration status
+### Local neural comparison
 
-The intended launch command is `python -m uvicorn app.main:app --port 8000`. [The API entry point](app/main.py) still imports `Assistant`, while the current support module exposes `answer(question)` and `Retriever`. That mismatch must be resolved before the service can start. The standalone A–D commands above do not import the API entry point.
+The eight human ratings describe the original answers. Changing retrieval changes those answers, so the neural run has its own results rather than inheriting those scores. The first run downloads public weights to the local model cache.
+
+| Command | What changes |
+| --- | --- |
+| `python -m scripts.partD_triage` | [Qwen2.5-0.5B-Instruct routing](reports/triage.md): 75% zero-shot and 81% few-shot accuracy on the same 100 tickets. |
+| `python -m scripts.partD_neural` | [Semantic retrieval](reports/partD_neural.md): index 384-dimensional all-MiniLM-L6-v2 vectors separately, fuse with BM25, then rerank ten results with ms-marco-MiniLM-L-6-v2. |
+
+Reranking kept Hit@3 at 0.875 but lifted MRR from 0.7432 to 0.8620. That matters because the assistant quotes the first policy. At a cosine cutoff of 0.25 the semantic version answered all 16 policy questions but refused only five of eight unrelated questions. These are tuning results on a small set, not an independent safety evaluation. The Qwen generation example checks one known context; it does not replace the verbatim answers or the overlap judge.
+
+## Part E — Serving and oversight
+
+After building the index, start the [API](app/main.py) with `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. For semantic retrieval, complete the neural comparison first and set `$env:SUPPORT_NEURAL='1'` before starting Uvicorn. Omit that variable for the human-rated setup.
+
+| Endpoint | Contract |
+| --- | --- |
+| GET `/`, `/health`, `/info` | Welcome, process health and model names, versions and inputs. Health alone does not establish retrieval quality. |
+| POST `/predict/eta` | Validated order to minutes and model version. |
+| POST `/predict/cancel-risk` | Same order to score, saved threshold, flag and model version. A flag requests confirmation, not cancellation. |
+| POST `/support/ask` | Send `{"question":"What does ZPOL-GC-04 say?"}` to get text, refusal status, sources and guard decisions. |
+
+Both prediction pipelines load at startup. The first transformation uses the restaurant counts saved during training, even for a single request. See the [API checks](tests/api_checks.py) for payloads built from complete test orders.
+
+| Command | Expected result |
+| --- | --- |
+| `python -m scripts.partE_review` | Rebuild the [drift, fairness and oversight report](reports/partE_serving_and_responsible_ai.md) and model documentation. |
+| `python -m tests.api_checks` | Six endpoints, five parity checks, invalid input rejected with 422 and injection refused. |
+| `python -m mlops.pipeline_gates` | Data, model and output gates pass. |
+| `python -m mlops.pipeline_gates --fail-demo` | A constant input in a copy triggers exit 1. This is intentional. |
+| `python -m scripts.partE_verify` | Repeat API and gate checks, measure 200 requests and capture 20 sanitised records in the [verification log](docs/verification_log.md). |
+
+The [monitor](mlops/monitoring.py) counts requests and errors, tracks the flagged fraction of the latest 100 risk predictions and records latency. Prediction logs stay local. A slow tail can affect customers even when the median looks healthy.
+
+The [drift simulation](mlops/drift.py) adds 4 km and raises heavy rain to 25%. Distance PSI rises from 0.0031 to 4.895. City selection rates pass the 0.80 ratio screen (0.856), but recall differs by about 14 percentage points. Review missed cancellations by city before changing the confirmation policy. See the [ETA card](docs/model_card_eta.md), [risk card](docs/model_card_cancel_risk.md), [privacy inventory](docs/privacy.md) and [decision records](docs/decisions.md).
+
+### Container
+
+Build with `docker build -t zoi .`, then run `docker run --rm -p 8000:8000 zoi`. Check `GET /health` for `{"status":"ok"}`. Docker was unavailable on the verification machine, so the recorded health check used local Uvicorn. The [image](Dockerfile) installs CPU PyTorch and excludes local indexes and model caches. Without a support index the service refuses policy requests rather than guessing.
 
 ## Data dictionary
 

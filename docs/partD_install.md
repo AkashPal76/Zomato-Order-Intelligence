@@ -1,3 +1,9 @@
-# Part D setup and verification
-Merge these folders into the existing repository. Add `chromadb==1.0.20` to requirements.txt (chosen pin, not verified here). Install with `python -m pip install -r requirements.txt`. Run `python -m scripts.partD_build_index` then `python -m scripts.partD_evaluate`. Add `chroma_store/` to .gitignore. Offline fallback: `python -m scripts.partD_evaluate --numpy-only`.
-The environment could not resolve PyPI DNS; Chroma installation and model downloads were unavailable. TF-IDF, deterministic triage/answer/judge, and unchanged hybrid reranking are explicitly used. Chroma path is implemented but untested. Recursive splitter library was unavailable; lengths establish the base case only. Human grading must be done by the student: enter eight integer scores in data/human_accuracy.json and rerun. Review report in your own words. The judge is a limited proxy. The security heuristic is not production-ready.
+# Support setup
+
+Install the [pinned stack](../requirements.txt) using the [CPU setup](../README.md#reproducing-the-results). From the repository root:
+
+1. `python -m scripts.partD_build_index` creates the local cosine collection.
+2. `python -m scripts.partD_evaluate` evaluates retrieval and compares the recorded human ratings.
+3. For the optional downloaded models, follow the [neural comparison](../README.md#local-neural-comparison).
+
+Rebuild after changing the corpus or cloning the repository. The local store is ignored by Git.
