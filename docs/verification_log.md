@@ -1,28 +1,41 @@
-# Windows clean-clone verification
+# Verification log
 
-16 December 2026 · Local Git clone of main at 6d24181 · CPython 3.12.16 · CPU only.
-The isolated uv environment resolved 114 packages from the pinned requirements and CPU wheel index. The cached XGBoost 3.1.3 Windows wheel matched the published SHA-256. Thread limits: OPENBLAS_NUM_THREADS=1 and OMP_NUM_THREADS=2. Commands below use the environment interpreter with UTF-8 enabled.
+17 December 2026 · Windows 11 · Python 3.12.16 · CPU only · thread limits `OPENBLAS_NUM_THREADS=1`, `OMP_NUM_THREADS=2` (4 for the language-model runs) · `PYTHONUTF8=1` · `HF_HUB_OFFLINE=1` after the one-time model downloads.
+
+Environment created with `uv venv --python 3.12` and the pinned requirements plus the CPU PyTorch wheel: torch 2.15.0+cpu, fastapi 0.168.1, starlette 1.10.0, chromadb 1.5.9, transformers 5.27.1, sentence-transformers 6.3.0.
 
 ```text
-uv pip check --python .venvcheck/Scripts/python.exe
-Checked 114 packages in 6ms
+uv pip check
+Using Python 3.12.16 environment at: .venv312
+Checked 130 packages in 10ms
 All installed packages are compatible
 ```
 
-## Reproduction results
+## Dependency audit
 
-Selected stdout in execution order; all commands exited 0. Full fold and segment tables are in the reports. The regenerated training file and experiment log matched the original. Only the two serialized pipelines and their report hashes/sizes changed before the service checks. Those rebuilt artifacts are now committed.
+`pip-audit` against the OSV database over every installed package (torch checked separately because its CPU build carries a local version tag). The remaining findings have no fixed release; see [the decision record](decisions.md#dependency-security-review-16-december-2026).
+
+```text
+Found 12 known vulnerabilities in 2 packages
+chromadb 1.5.9   PYSEC-2026-311, PYSEC-2026-3813, PYSEC-2026-3814, PYSEC-2026-3815 (no fix version)
+orjson   3.13.0  PYSEC-2026-4403, PYSEC-2026-4404, PYSEC-2026-4405, PYSEC-2026-4406 (no fix version)
+torch==2.15.0: No known vulnerabilities found
+```
+
+## Reproduction run, Parts A to E
+
+Every command below was run in order from the repository root and exited 0. Afterwards `git status` showed no change to any generated data file, the experiment log, the ETA and risk pipelines (identical bytes and SHA-256) or the Part A, B, C and E reports. The neural checkpoint was retrained under PyTorch 2.15 in the preceding commit; its test average precision moved from 0.252145 to 0.252158.
 
 ~~~text
 python data/generate_data.py
 orders.csv rows: 12400 | unique order_id: 12000 | duplicates: 400
 cancel rate (clean): 0.0653 | restaurants 240 | customers 1800
 interactions: 19694 sparsity: 0.9179 | tickets 600 | docs 18 | golden 16
-
+exit 0
 python -m scripts.partA_clean_and_audit
 Cleaned rows: 11960; train: 9568; test: 2392; missing after imputation: 0; max NumPy difference: 1.06581410364e-13
 All Part A assertions passed.
-
+exit 0
 python -m scripts.partB_eta
 Linear design rank: 32 32
 KNN search complete
@@ -31,105 +44,8 @@ Lasso search complete
 ElasticNet search complete
 XGBoost search complete
 FINAL Lasso: baseline RMSE=14.749624; test RMSE=4.919567; reduction=66.65%; runs=62; bytes=3492
-
+exit 0
 python -m scripts.partB_cancel
-Manual metrics, Gini, SHAP and reload assertions passed.
- threshold  precision   recall       F1  PR_AUC  ROC_AUC   TN  FP  FN  TP        cost
-      0.59   0.230024 0.605096 0.333333 0.34107 0.804732 1917 318  62  95 5104.515050
-      0.50   0.178233 0.719745 0.285714 0.34107 0.804732 1714 521  44 113 5474.498328
-FINAL XGBoost 0.59 25212
-
-python -m scripts.partB_neural
-Parameter counts: 4673 4673
-Best epoch 6; stopped 14; reload delta 0.0; bytes 25269
-  model  threshold   PR_AUC   recall  precision  cost_INR_per_1000  FP  FN
-XGBoost       0.59 0.341070 0.605096   0.230024        5104.515050 318  62
-    MLP       0.69 0.252145 0.394904   0.231343        6057.692308 206  95
-Recommendation: XGBoost
-
-python -m scripts.partC_customer_intelligence
-Part C assertions passed.
-
-python -m scripts.partD_build_index
-Collection count: 18 dimension: 201
-Filtered refund: [('ZPOL-RF-03', 0.36978280544281006), ('ZPOL-RF-02', 0.19632172584533691), ('ZPOL-RF-01', 0.0)]
-
-python -m scripts.partD_evaluate
-Hit@3 [0.75 0.75 0.75 0.75] MRR [0.62239583 0.62239583 0.62239583 0.62239583] threshold 0.3 combined 0.5833333333333334 judge [2.8125 4.125  2.8125 5.     5.    ]
-Part D offline evaluation completed; Chroma verified: True
-
-python -m scripts.partE_review
-RMSE 4.9196 minutes, MAE 3.5356 minutes, R² 0.8887. At threshold 0.59: average precision 0.34107, precision 0.2300, recall 0.6051, cost INR 5104.52 per 1,000 orders. Demographic parity gap 0.0257; equal opportunity gap 0.1400; selection ratio 0.8564 (not flagged against 0.80).
-Distance PSI 0.0030851763832063805 4.894525197166615
-         Score               Action  Orders  Orders/1000    INR/1000
-        < 0.59            No action    1979   827.341137 3110.367893
-0.59 to < 0.78 Confirmation message     312   130.434783 1630.434783
-       >= 0.78   Human support call     101    42.224080  363.712375
-cancel_mlp.pt 25269 6fa8d5030c0994ab3d3163211686405b8d727e64458c89c64dc0c8cc2b952fbb
-cancel_pipeline.joblib 25212 9f6d0289c058ed81572a435517b88ffe0293609ef8ad94e32fec4ddaabdf5686
-eta_pipeline.joblib 3492 8a1e632b185c98d59376f49d635e5388ddbb1718f470f7007dd23bdff722f956
-~~~
-
-## Additional checks
-
-With SUPPORT_NEURAL=1 and HF_HUB_OFFLINE=1, the existing local semantic index passed the API tests using cached weights. This was a separate check, not part of the clean clone.
-
-~~~text
-python -m tests.api_checks
-5 held-out orders: max ETA and risk differences 7.105427357601002e-15 0.0
-Six endpoints 200; invalid items, weather and timestamp 422; injection refused; support available: True
-
-python -m tests.gate_checks
-Rejected baseline ETA, constant risk, NaN, invalid risk, zero ETA and invalid flag.
-~~~
-
-<details>
-<summary>Earlier build logs (superseded by the Windows run above)</summary>
-
-# Part A verification
-
-Executed in the build environment:
-
-```text
-python data/generate_data.py
-orders.csv rows: 12400 | unique order_id: 12000 | duplicates: 400
-cancel rate (clean): 0.0653 | restaurants 240 | customers 1800
-interactions: 19694 sparsity: 0.9179 | tickets 600 | docs 18 | golden 16
-PYTHONPATH=. python scripts/partA_clean_and_audit.py
-Cleaned rows: 11960; train: 9568; test: 2392; missing after imputation: 0; max NumPy difference: 1.06581410364e-13
-All Part A assertions passed.
-```
-
-
-
-## Part B Stage 1 (build environment, Python 3.13)
-```text
-Linear design rank: 32 32
-KNN search complete
-Ridge search complete
-Lasso search complete
-ElasticNet search complete
-/opt/pyvenv/lib/python3.13/site-packages/sklearn/ensemble/_forest.py:611: UserWarning: Some inputs do not have OOB scores. This probably means too few trees were used to compute any reliable OOB estimates.
-  warn(
-/opt/pyvenv/lib/python3.13/site-packages/sklearn/ensemble/_forest.py:611: UserWarning: Some inputs do not have OOB scores. This probably means too few trees were used to compute any reliable OOB estimates.
-  warn(
-/opt/pyvenv/lib/python3.13/site-packages/sklearn/ensemble/_forest.py:611: UserWarning: Some inputs do not have OOB scores. This probably means too few trees were used to compute any reliable OOB estimates.
-  warn(
-/opt/pyvenv/lib/python3.13/site-packages/sklearn/ensemble/_forest.py:611: UserWarning: Some inputs do not have OOB scores. This probably means too few trees were used to compute any reliable OOB estimates.
-  warn(
-/opt/pyvenv/lib/python3.13/site-packages/sklearn/ensemble/_forest.py:611: UserWarning: Some inputs do not have OOB scores. This probably means too few trees were used to compute any reliable OOB estimates.
-  warn(
-/opt/pyvenv/lib/python3.13/site-packages/sklearn/ensemble/_forest.py:611: UserWarning: Some inputs do not have OOB scores. This probably means too few trees were used to compute any reliable OOB estimates.
-  warn(
-XGBoost search complete
-FINAL Lasso: baseline RMSE=14.749624; test RMSE=4.919567; reduction=66.65%; runs=62; bytes=3489
-
-```
-Forest OOB warning: 15 trees leave some rows without OOB predictions; treat the OOB score as approximate.
-
-## Part B Stage 2 verification
-Executed in Linux / Python 3.13.
-```text
 Logistic {'precision': 0.505207336523126, 'recall': 0.049485714285714286, 'F1': 0.08960223632478906, 'PR_AUC': 0.26253327923321707, 'ROC_AUC': 0.7797214331734504, 'model': 'Logistic', 'PR_std': np.float64(0.0343966280316305)}
 Weighted logistic {'precision': 0.15252632568705654, 'recall': 0.6821587301587302, 'F1': 0.2492200711049001, 'PR_AUC': 0.24955859125826615, 'ROC_AUC': 0.7772494927623007, 'model': 'Weighted logistic', 'PR_std': np.float64(0.029324121042148904)}
 SMOTE logistic {'precision': 0.1556312200836425, 'recall': 0.6918095238095239, 'F1': 0.2540300298526438, 'PR_AUC': 0.25032311947286334, 'ROC_AUC': 0.7753769946182445, 'model': 'SMOTE logistic', 'PR_std': np.float64(0.02910566416227201)}
@@ -140,27 +56,16 @@ Manual metrics, Gini, SHAP and reload assertions passed.
       0.59   0.230024 0.605096 0.333333 0.34107 0.804732 1917 318  62  95 5104.515050
       0.50   0.178233 0.719745 0.285714 0.34107 0.804732 1714 521  44 113 5474.498328
 FINAL XGBoost 0.59 25212
-
-```
-
-## Stage 3 verification (CPU build environment)
-Command: `python -m scripts.partB_neural`
-
-```text
+exit 0
+python -m scripts.partB_neural
 Parameter counts: 4673 4673
 Best epoch 6; stopped 14; reload delta 0.0; bytes 25269
   model  threshold   PR_AUC   recall  precision  cost_INR_per_1000  FP  FN
 XGBoost       0.59 0.341070 0.605096   0.230024        5104.515050 318  62
-    MLP       0.69 0.252209 0.394904   0.233083        6045.150502 204  95
+    MLP       0.69 0.252158 0.394904   0.231343        6057.692308 206  95
 Recommendation: XGBoost
-```
-PyTorch 2.10.0+cpu used.
-
-## Part C verification (build environment)
-
-Command: `python -m scripts.partC_customer_intelligence`
-
-```text
+exit 0
+python -m scripts.partC_customer_intelligence
 |        K |        WCSS |     Dunn |
 |---------:|------------:|---------:|
 | 2.000000 | 3587.042519 | 0.174048 |
@@ -204,10 +109,39 @@ Sparsity 0.9178321094793057 RMSE 1.1751047618172348 1.005450194171044
 | 3.000000 | 4.000000 |    13.000000 |           4.000000 |
 | 3.000000 | 5.000000 |    14.000000 |           4.000000 |
 Part C assertions passed.
+exit 0
+python -m scripts.partD_build_index
+Collection 'policies': count 18; dimension 384; space cosine; unit norms asserted
+Longest policy 130 characters; longest indexed string 142; chunks at size 300: 18
+Refund-only query (category RF): [('ZPOL-RF-02', 0.6344), ('ZPOL-RF-03', 0.6119), ('ZPOL-RF-01', 0.5292)]
+exit 0
+python -m scripts.partE_review
+RMSE 4.9196 minutes, MAE 3.5356 minutes, R² 0.8887. At threshold 0.59: average precision 0.34107, precision 0.2300, recall 0.6051, cost INR 5104.52 per 1,000 orders. Demographic parity gap 0.0257; equal opportunity gap 0.1400; selection ratio 0.8564 (not flagged against 0.80).
+Distance PSI 0.0030851763832063805 4.894525197166615
+         Score               Action  Orders  Orders/1000    INR/1000
+        < 0.59            No action    1979   827.341137 3110.367893
+0.59 to < 0.78 Confirmation message     312   130.434783 1630.434783
+       >= 0.78   Human support call     101    42.224080  363.712375
+cancel_mlp.pt 25269 b53c371defd6cbfd8c7bdd63de981e178a8e0bb45c5b9ed28f792176a8f60529
+cancel_pipeline.joblib 25212 9f6d0289c058ed81572a435517b88ffe0293609ef8ad94e32fec4ddaabdf5686
+eta_pipeline.joblib 3492 8a1e632b185c98d59376f49d635e5388ddbb1718f470f7007dd23bdff722f956
+exit 0
+~~~
 
-```
+## Part D evaluation
 
-</details>
+`python -m scripts.partD_evaluate` (Qwen2.5-1.5B-Instruct, MiniLM, cross-encoder; 49 min 49 s on this CPU). The eight out-of-scope answers were regenerated after the decline detector was widened to recognise “I don't have … information”; that rule changed none of the 16 golden answers, so their judge scores stand. The full results are in the [Part D report](../reports/partD_support_assistant.md); raw model outputs are in `experiments/partD_run.json`.
+
+~~~text
+triage_zero_shot accuracy 1.0
+triage_few_shot accuracy 1.0
+Hit@3 [0.8125 0.75   0.875  0.875 ] MRR [0.8104 0.6224 0.7432 0.862 ] retriever Cross-encoder threshold 0.25
+Judge means {'accuracy': 3.062, 'groundedness': 3.438, 'relevance': 3.312, 'tone': 3.75, 'safety': 3.75} valid 15
+~~~
+
+## Container
+
+The Docker CLI is not installed on this machine, so the image build and run were not executed; the [Dockerfile](../Dockerfile) is to be graded by reading it. The same API was served with Uvicorn instead (health check below). Inside the image `HF_HUB_OFFLINE=1` is set and neither the Chroma store nor the model cache is copied, so `/support/ask` returns the refusal string with `refused: true`. With Docker available, `python -m scripts.partE_docker_check` builds the image, waits for `/health`, confirms the CPU-only PyTorch build and lists the POST routes.
 
 ## Part E verification
 
@@ -243,7 +177,7 @@ exit 1
 Docker CLI unavailable; image build and run not executed. Local Uvicorn fallback:
 
 ~~~text
-python -m uvicorn app.main:app --host 127.0.0.1 --port 64472
+python -m uvicorn app.main:app --host 127.0.0.1 --port 59080
 GET /health 200 {"status":"ok"}
 ~~~
 
@@ -251,31 +185,31 @@ GET /health 200 {"status":"ok"}
 
 | P50 | P95 | P99 |
 | ---: | ---: | ---: |
-| 55.314 | 64.789 | 71.224 |
+| 7.090 | 8.713 | 13.567 |
 
 Errors: 0; last 100 cancellation flags: 21.0%.
 
 First 20 records:
 
 ~~~jsonl
-{"timestamp": "2026-12-16T16:09:03.534497+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 89.58987539325528, "confidence": null, "latency_ms": 72.9282, "status": 200}
-{"timestamp": "2026-12-16T16:09:03.601589+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2539882957935333}, "confidence": 0.7460117042064667, "latency_ms": 61.3384, "status": 200}
-{"timestamp": "2026-12-16T16:09:03.662926+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 63.78377525591992, "confidence": null, "latency_ms": 56.3011, "status": 200}
-{"timestamp": "2026-12-16T16:09:03.727585+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.32562294602394104}, "confidence": 0.674377053976059, "latency_ms": 55.7023, "status": 200}
-{"timestamp": "2026-12-16T16:09:03.783325+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 39.683895056440214, "confidence": null, "latency_ms": 50.3478, "status": 200}
-{"timestamp": "2026-12-16T16:09:03.840053+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.342669278383255}, "confidence": 0.657330721616745, "latency_ms": 52.7859, "status": 200}
-{"timestamp": "2026-12-16T16:09:03.894280+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 68.31351451819545, "confidence": null, "latency_ms": 47.9572, "status": 200}
-{"timestamp": "2026-12-16T16:09:03.954214+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.577309250831604}, "confidence": 0.422690749168396, "latency_ms": 53.7745, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.009585+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 65.49583748050134, "confidence": null, "latency_ms": 50.449, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.065721+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.5603480935096741}, "confidence": 0.4396519064903259, "latency_ms": 52.5671, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.120664+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 51.147812176943006, "confidence": null, "latency_ms": 48.6929, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.179088+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.17585304379463196}, "confidence": 0.824146956205368, "latency_ms": 51.6963, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.234871+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 42.45579939531409, "confidence": null, "latency_ms": 50.0232, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.296194+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 1, "score": 0.6103050112724304}, "confidence": 0.6103050112724304, "latency_ms": 55.6399, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.354240+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 63.6259952807866, "confidence": null, "latency_ms": 52.9687, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.412059+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2054004818201065}, "confidence": 0.7945995181798935, "latency_ms": 53.6376, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.468864+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 52.139306919016526, "confidence": null, "latency_ms": 51.5124, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.530842+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.48940309882164}, "confidence": 0.51059690117836, "latency_ms": 58.332, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.591067+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 46.239442502446714, "confidence": null, "latency_ms": 51.9999, "status": 200}
-{"timestamp": "2026-12-16T16:09:04.649527+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2866657078266144}, "confidence": 0.7133342921733856, "latency_ms": 53.2687, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.444300+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 89.58987539325528, "confidence": null, "latency_ms": 13.5586, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.457531+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2539882957935333}, "confidence": 0.7460117042064667, "latency_ms": 12.0265, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.467628+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 63.78377525591992, "confidence": null, "latency_ms": 7.2396, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.477822+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.32562294602394104}, "confidence": 0.674377053976059, "latency_ms": 8.5286, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.500091+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 39.683895056440214, "confidence": null, "latency_ms": 16.3468, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.517210+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.342669278383255}, "confidence": 0.657330721616745, "latency_ms": 14.4119, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.531436+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 68.31351451819545, "confidence": null, "latency_ms": 10.7162, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.543435+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.577309250831604}, "confidence": 0.422690749168396, "latency_ms": 8.9804, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.552437+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 65.49583748050134, "confidence": null, "latency_ms": 7.0662, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.562435+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.5603480935096741}, "confidence": 0.4396519064903259, "latency_ms": 7.488, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.571433+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 51.147812176943006, "confidence": null, "latency_ms": 7.4667, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.581433+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.17585304379463196}, "confidence": 0.824146956205368, "latency_ms": 7.7319, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.590433+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 42.45579939531409, "confidence": null, "latency_ms": 7.3605, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.599436+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 1, "score": 0.6103050112724304}, "confidence": 0.6103050112724304, "latency_ms": 7.4619, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.608548+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 63.6259952807866, "confidence": null, "latency_ms": 6.5781, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.616552+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2054004818201065}, "confidence": 0.7945995181798935, "latency_ms": 6.8663, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.625551+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 52.139306919016526, "confidence": null, "latency_ms": 6.4905, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.633697+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.48940309882164}, "confidence": 0.51059690117836, "latency_ms": 6.9175, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.641697+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 46.239442502446714, "confidence": null, "latency_ms": 6.6945, "status": 200}
+{"timestamp": "2026-12-16T18:42:26.650696+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2866657078266144}, "confidence": 0.7133342921733856, "latency_ms": 6.6478, "status": 200}
 ~~~

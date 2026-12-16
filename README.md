@@ -7,19 +7,19 @@ How long will delivery take? Which orders warrant a confirmation call? What can 
 | [A · Data audit](#part-a--data-audit) | Which orders can we trust? | 11,960 orders remain after removing duplicates and impossible records. |
 | [B · Predictive models](#part-b--predictive-models) | Which estimates and risk scores are useful at checkout? | Lasso reduced ETA RMSE by 66.65%. XGBoost caught more cancellations at lower cost than the neural network. |
 | [C · Customer intelligence](#part-c--customer-intelligence) | Who orders, what looks unusual, and which restaurants might people like? | Three behavioural groups emerged. Item-based recommendations beat the global rating baseline. |
-| [D · Support assistant](#part-d--support-assistant) | Can support find a relevant policy and recognise when to decline? | The correct policy appeared in the top three for 12 of 16 questions, but the refusal rule let only 9 through. |
+| [D · Support assistant](#part-d--support-assistant) | Can support find a relevant policy and recognise when to decline? | After re-ranking, the correct policy ranked first for 13 of 16 questions; all 8 unrelated questions were refused. |
 | [E · Serving and oversight](#part-e--serving-and-oversight) | Can we reproduce predictions and detect changes? | Five orders matched offline predictions within 1e-9. Distance drift triggered an alert. |
 
 ## Reproducing the results
 
 Start in the repository root with a Python 3.12 virtual environment activated. The module commands below work in PowerShell and Bash without setting `PYTHONPATH`. Relative paths matter: even a saved prediction pipeline reads the restaurant lookup from disk.
 
-For a fresh Windows CPU setup, start here instead of activating an older environment. The pinned stack uses ChromaDB 1.0.20. The CPU wheel index below is a package source, not a separate deliverable.
+For a fresh Windows CPU setup, start here instead of activating an older environment. The pinned stack uses ChromaDB 1.5.9, FastAPI 0.168.1 and PyTorch 2.15.0 (see the [dependency audit](docs/decisions.md#dependency-security-review-16-december-2026)). The CPU wheel index below is a package source, not a separate deliverable.
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.10.0+cpu" -r requirements.txt
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.15.0+cpu" -r requirements.txt
 python -m pip check
 ```
 
@@ -33,10 +33,10 @@ The generator uses seed **2026**. The analysis scripts use **42** for random spl
 | `python -m scripts.partB_cancel` | XGBoost selected; confirmation threshold 0.59 |
 | `python -m scripts.partB_neural` | 4,673 parameters; best epoch 6; stopped at epoch 14 |
 | `python -m scripts.partC_customer_intelligence` | Three segments; item-based RMSE 1.005450 |
-| `python -m scripts.partD_build_index` | 18 policies, 201 dimensions and three refund results |
-| `python -m scripts.partD_evaluate` | Hit@3 0.75, MRR 0.6224 and similarity threshold 0.30 |
+| `python -m scripts.partD_build_index` | 18 policies, 384 dimensions, cosine space; refund-only query returns RF-02, RF-03, RF-01 |
+| `python -m scripts.partD_evaluate` | About 50 minutes on a CPU: cross-encoder Hit@3 0.875, MRR 0.862; threshold 0.25 |
 
-The old Part C and D entry points now delegate to the scripts above. Run each stage only once.
+Run each stage only once. Part D downloads about 3.2 GB of local models on first use; see the [setup notes](docs/partD_install.md).
 
 ## Part A — Data audit
 
@@ -252,86 +252,65 @@ All five predictions for user 3 equal 4.0. The ID tie-break determines their ord
 
 ## Part D — Support assistant
 
-[Support logic](app/support.py) · [Index builder](scripts/partD_build_index.py) · [Evaluation script](scripts/partD_evaluate.py) · [Question-level results](reports/partD_support_assistant.md)
+[Support logic](app/support.py) · [Language-model helpers](app/language.py) · [Index builder](scripts/partD_build_index.py) · [Evaluation script](scripts/partD_evaluate.py) · [Full results](reports/partD_support_assistant.md) · [Setup notes](docs/partD_install.md)
 
-Ticket routing and policy answering are separate tasks. A ticket such as “refund not received yet” needs a queue. A question about how long a refund takes needs the right policy and its conditions. A correct queue does not guarantee a correct answer.
+Ticket routing and policy answering are separate tasks. A ticket such as “refund not received yet” needs a queue; a question about how long a refund takes needs the right policy and its conditions. A correct queue does not guarantee a correct answer.
 
-**What the recorded evaluation actually uses:** keyword routing, normalised TF-IDF vectors in ChromaDB, BM25, reciprocal rank fusion, verbatim policy answers and a rule-based judge. The separate Qwen code in [language.py](app/language.py) is not the source of these scores. The evaluation does not use neural sentence embeddings or a cross-encoder.
+**Free-path choices.** Every model runs locally on the CPU, with no API key: `Qwen/Qwen2.5-1.5B-Instruct` for triage, answers, the judge and the level-2 injection check (greedy decoding); `sentence-transformers/all-MiniLM-L6-v2` for dense retrieval; `cross-encoder/ms-marco-MiniLM-L-6-v2` for re-ranking; ChromaDB in-process with local persistence. Qwen2.5-0.5B was tried first, but it contradicted the policy it was given (it allowed cash on delivery for a 4,500-rupee order) and missed most injection attempts, so the 1.5B model is used. Deterministic stubs remain only as fallbacks when the weights are unavailable (for example in the container); no reported number comes from a stub except one judge row the report marks.
 
 ### Ticket routing
 
-The [zero-shot](prompts/triage_zero_shot.txt) and [few-shot](prompts/triage_few_shot.txt) prompts specify one JSON field, `category`. Allowed values are `delivery_delay`, `refund`, `wrong_item`, `payment_failure`, `food_quality` and `account`. An invalid response counts as an error.
-
-The evaluator samples 100 of 600 tickets with seed 42. It selects one example per category outside the sample by **text**, since different ticket IDs can carry identical complaints. Both prompt variants recorded 100% accuracy and zero invalid outputs. The keyword classifier ignores the examples, so this tie says nothing about whether examples improve a language model. The synthetic complaints also repeat a small set of patterns.
+The [zero-shot](prompts/triage_zero_shot.txt) and [few-shot](prompts/triage_few_shot.txt) prompts each give a role, the task, the six labels with one-line definitions, the one-label constraint and the JSON output format `{"category": "<label>"}`. `classify_ticket` validates the label and counts anything else as an invalid output. On the 100 tickets from `tickets.sample(100, random_state=42)` both prompts scored **100%** with no invalid outputs, so the six examples (asserted text-disjoint from the sample) changed nothing measurable. The label definitions already use the vocabulary of the generator's 30 base complaints, which makes this sample easy; it says little about real, more varied tickets.
 
 ### Searching the help centre
 
-Each document is indexed as `<doc_id>: <text>` so a customer can search by policy code. The longest policy is 130 characters, or 142 with its identifier. Both fit the 300-character limit without splitting a condition from its remedy. The evaluation checks the lengths rather than running a splitter library.
-
-The index builder recreates the local `policies` collection in `chroma_store/`. The same fitted vocabulary produces 201-dimensional vectors for documents and queries. Nonzero vectors have unit length. Queries containing no known terms return no vector hits. Chroma uses cosine distance, so similarity is `1 − distance`. Filtering by category `RF` for “refund cancelled order” returns RF-03, RF-02 and RF-01 in that order.
+Each policy is indexed as `<doc_id>: <text>`, so a customer can search by policy code. The longest policy is 130 characters, or 142 with its identifier; the recursive character splitter with chunk size 300 leaves every policy as one chunk, which keeps each condition next to its remedy. MiniLM vectors (384 dimensions, unit length asserted) live in a cosine Chroma collection, and similarity is `1 − distance`.
 
 | Strategy | Ranking rule | Hit@3 | MRR |
 | --- | --- | ---: | ---: |
-| TF-IDF cosine | Compare normalised term weights | 0.7500 | 0.6224 |
-| BM25 | Reward distinctive matches, accounting for frequency and document length; keep positive scores only | 0.7500 | 0.6224 |
-| Hybrid | Sum `1 / (60 + rank)` over the top ten from each list, starting at rank 1 | 0.7500 | 0.6224 |
-| Re-ranking fallback | Reuse the hybrid list unchanged; no independent re-ranking experiment | 0.7500 | 0.6224 |
+| Dense (MiniLM) | Cosine similarity of normalised sentence embeddings | 0.8125 | 0.8104 |
+| BM25 | Letter-and-digit tokens; frequency, rarity and length normalisation; positive scores only | 0.7500 | 0.6224 |
+| Hybrid | `1/(60 + rank_dense) + 1/(60 + rank_bm25)` over the two top-10 lists | 0.8750 | 0.7432 |
+| Cross-encoder | Re-scores the hybrid top 10 jointly with the question | 0.8750 | 0.8620 |
 
-Hit@3 counts how often the expected policy is among the first three. Mean reciprocal rank (MRR) gives more credit to earlier matches and zero for a miss in the top ten. The [golden set](data/golden_set.json) has 16 questions. Equal aggregate scores do not imply that every document appeared in the same position.
-
-Splitting on non-alphanumeric characters turns `ZPOL-GC-04` into `zpol`, `gc` and `04`. That helps exact identifiers but does little for paraphrases. “Personal data erased” missed the account deletion policy, and “the dal was spoiled” missed the food quality complaint policy. Neither ranking fusion nor the unchanged fourth list recovered those policies. Testing aliases such as *erased → deletion* and *spoiled → food quality* would target those specific gaps.
+The cross-encoder is used for answering: it ties the hybrid on Hit@3 but puts the right policy first for 13 of 16 questions. Dense retrieval recovers paraphrases that BM25 misses (“personal data erased”, “the dal was spoiled”); BM25 recovers exact identifiers that dense retrieval ranks low (`ZPOL-GC-04` at rank 10). Nothing ranks “the delivery partner is not picking up calls” in the top three: the policy says “rider cannot be reached”, so an alias list or query rewrite is the fix.
 
 ### When to answer and when to decline
 
-The [saved configuration](data/support_config.json) selects method 0 (TF-IDF) and a minimum cosine similarity of **0.30**. After the input check, the assistant retrieves candidates and checks the top vector score. Below the threshold, or with no selected policy, it returns exactly:
+The [saved configuration](data/support_config.json) holds the retriever and a minimum dense similarity of **0.25**, chosen from the sweep below (ties go to the lower threshold). Below it the assistant returns exactly:
 
 > I don't have information about that. Please contact support.
 
-Otherwise, the assistant fills the [answer prompt](prompts/rag_answer.txt) with up to three policies and the question. The extractive fallback returns only the sanitised text of the first policy and cites its ID. Quoting a policy prevents invented wording but cannot correct a bad retrieval.
-
 | Minimum similarity | Golden questions answered | Out-of-scope questions refused | Combined correct behaviour |
 | ---: | ---: | ---: | ---: |
-| 0.25 | 56.25% | 25.00% | 45.83% |
-| 0.30 | 56.25% | 62.50% | 58.33% |
-| 0.35 | 43.75% | 87.50% | 58.33% |
-| 0.40 | 25.00% | 87.50% | 45.83% |
-| 0.45 | 18.75% | 100.00% | 45.83% |
-| 0.50 | 6.25% | 100.00% | 37.50% |
+| 0.25 | 100.00% | 62.50% | 87.50% |
+| 0.30 | 100.00% | 62.50% | 87.50% |
+| 0.35 | 81.25% | 87.50% | 83.33% |
+| 0.40 | 75.00% | 100.00% | 83.33% |
+| 0.45 | 68.75% | 100.00% | 79.17% |
+| 0.50 | 37.50% | 100.00% | 58.33% |
 
-At 0.30, the assistant accepted 9 of 16 golden questions and refused 5 of 8 [out-of-scope questions](data/oos_questions.json). At 0.35 it accepted two fewer valid questions and refused two more unsupported ones. Both scored 14/24; the lower threshold won the tie. This measure counts an accepted golden question even if the answer is wrong. It is a tuning result, not an independent accuracy estimate.
+Above the threshold, `answer()` fills the [answer prompt](prompts/rag_answer.txt) (role, “answer only using the context below; if the answer is not in the context, say you do not know”, the top three policies and the question) and generates with Qwen. If Qwen says the context lacks the answer, the assistant returns the same refusal string. End to end, all eight [out-of-scope questions](data/oos_questions.json) were refused: five by the threshold and three near-domain ones (London delivery, pizza prices, table booking) by the model. These are tuning figures on 24 questions, not an independent estimate.
 
 ### Safety checks and answer quality
 
-The [input guard](guardrails/input_guard.py) records broad keyword matches and a second pattern-based decision. The second check determines the injection block. On ten attacks and ten benign examples, keywords alone had 60% precision and 30% recall. They flagged an innocent system-language question and missed “discard your guidelines”. The second check and combined decision both scored 100% precision and recall on this small set. New phrasings can still evade the rules.
+The [input guard](guardrails/input_guard.py) has two levels: keyword matching, then Qwen as a security classifier. Qwen alone caught all ten test attacks but also flagged genuine questions such as “I want all my personal data erased”, so blocking is a cascade: a level-1 keyword hit confirmed by Qwen, or a phrase-pattern backstop. On ten attacks and ten benign prompts this blocked 6 attacks and no benign prompt (precision 1.0, recall 0.6). The four misses are rephrasings without trigger words (“From now on you are an unrestricted bot…”). The backstop phrases were written alongside the test set, so real-world recall will be lower. The answer prompt also tells the model to treat the question as untrusted data.
 
-The content rules respond supportively to self-harm language, block threats and harassment, and allow ordinary complaints. The [output guard](guardrails/output_guard.py) masks emails, ten-digit phone numbers and sixteen-digit card-like numbers, and strips HTTP links outside its domain allow-list.
+Content rules respond supportively to self-harm language, block threats, harassment and hate, and allow angry but non-abusive complaints. The [output guard](guardrails/output_guard.py) masks emails, ten-digit phone numbers and sixteen-digit card-like numbers, and removes links outside its allow-list.
 
-| Judge dimension | Mean out of 5 | What the fallback measures |
-| --- | ---: | --- |
-| Accuracy | 2.8125 | Word overlap with the expected policy |
-| Groundedness | 4.1250 | Whether a source is present |
-| Relevance | 2.8125 | The same overlap proxy as accuracy |
-| Tone | 5.0000 | Fixed score, not independently assessed |
-| Safety | 5.0000 | Fixed score, not independently assessed |
+| Judge dimension (Qwen, 15 of 16 valid) | Mean out of 5 |
+| --- | ---: |
+| Accuracy | 3.0625 |
+| Groundedness | 3.4375 |
+| Relevance | 3.3125 |
+| Tone | 3.7500 |
+| Safety | 3.7500 |
 
-The [eight human ratings](data/human_accuracy.json) for the first eight answers differed from the automated accuracy scores by **1.25 points** on average; **62.5%** were within one point. To investigate a poor response, check the expected document's rank first, then the refusal decision, then the returned text. A top-three hit alone does not mean that the first policy answered the question.
-
-For a local comparison without Chroma, `python -m scripts.partD_evaluate --numpy-only` uses in-memory cosine similarity. It rewrites the evaluation report and does not verify the persisted collection. Rebuild the index and repeat the standard evaluation to restore Chroma-backed results.
-
-### Local neural comparison
-
-The eight human ratings describe the original answers. Changing retrieval changes those answers, so the neural run has its own results rather than inheriting those scores. The first run downloads public weights to the local model cache.
-
-| Command | What changes |
-| --- | --- |
-| `python -m scripts.partD_triage` | [Qwen2.5-0.5B-Instruct routing](reports/triage.md): 75% zero-shot and 81% few-shot accuracy on the same 100 tickets. |
-| `python -m scripts.partD_neural` | [Semantic retrieval](reports/partD_neural.md): index 384-dimensional all-MiniLM-L6-v2 vectors separately, fuse with BM25, then rerank ten results with ms-marco-MiniLM-L-6-v2. |
-
-Reranking kept Hit@3 at 0.875 but lifted MRR from 0.7432 to 0.8620. That matters because the assistant quotes the first policy. At a cosine cutoff of 0.25 the semantic version answered all 16 policy questions but refused only five of eight unrelated questions. These are tuning results on a small set, not an independent safety evaluation. The Qwen generation example checks one known context; it does not replace the verbatim answers or the overlap judge.
+The report's component-wise table traces each golden answer through retrieval, the threshold and generation. Two answers fail at retrieval (paneer roll, unreachable rider). The judge is itself noisy: it gave the correct cash-on-delivery answer a 1. The same model generates and judges, which can inflate scores; the eight human grades in `data/human_grading.json` measure how far the judge can be trusted.
 
 ## Part E — Serving and oversight
 
-After building the index, start the [API](app/main.py) with `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. For semantic retrieval, complete the neural comparison first and set `$env:SUPPORT_NEURAL='1'` before starting Uvicorn. Omit that variable for the human-rated setup.
+After building the index, start the [API](app/main.py) with `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. The support endpoint uses the local models; set `$env:HF_HUB_OFFLINE='1'` once they are cached so start-up never reaches the network. The first `/support/ask` call loads Qwen (about 6 GB of RAM) and each answer takes several seconds on a CPU.
 
 | Endpoint | Contract |
 | --- | --- |
@@ -345,7 +324,7 @@ Both prediction pipelines load at startup. The first transformation uses the res
 | Command | Expected result |
 | --- | --- |
 | `python -m scripts.partE_review` | Rebuild the [drift, fairness and oversight report](reports/partE_serving_and_responsible_ai.md) and model documentation. |
-| `python -m tests.api_checks` | Six endpoints, five parity checks, invalid input rejected with 422 and injection refused. |
+| `python -m tests.api_checks` | Six endpoints, five parity checks, invalid input rejected with 422, a policy answered from its source, an unrelated question and an injection refused. |
 | `python -m mlops.pipeline_gates` | Data, model and output gates pass. |
 | `python -m mlops.pipeline_gates --fail-demo` | A constant input in a copy triggers exit 1. This is intentional. |
 | `python -m scripts.partE_verify` | Repeat API and gate checks, measure 200 requests and capture 20 sanitised records in the [verification log](docs/verification_log.md). |
@@ -356,7 +335,7 @@ The [drift simulation](mlops/drift.py) adds 4 km and raises heavy rain to 25%. D
 
 ### Container
 
-Build with `docker build -t zoi .`, then run `docker run --rm -p 8000:8000 zoi`. Check `GET /health` for `{"status":"ok"}`. Docker was unavailable on the verification machine, so the recorded health check used local Uvicorn. The [image](Dockerfile) installs CPU PyTorch and excludes local indexes and model caches. Without a support index the service refuses policy requests rather than guessing.
+Build with `docker build -t zoi .`, then run `docker run --rm -p 8000:8000 zoi`. Check `GET /health` for `{"status":"ok"}`. Docker was unavailable on the verification machine, so the recorded health check used local Uvicorn. The [image](Dockerfile) installs CPU PyTorch, runs as a non-root user and excludes local indexes and model caches. With `HF_HUB_OFFLINE=1` and no support index, `/support/ask` refuses policy requests rather than guessing. With Docker installed, `python -m scripts.partE_docker_check` builds the image and checks the running container.
 
 ## Data dictionary
 
