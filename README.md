@@ -63,3 +63,41 @@ Check `GET /health` before posting an order to `/predict/eta` or `/predict/cance
 | `anomaly_truth.csv`                    | `order_id` of the 120 orders into which an abnormal basket (25 to 39 items, INR 14,000 to 40,000) was injected. Use it only to score anomaly detectors in Part C.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 The four split files contain cleaned orders plus `is_value_outlier`; only the imputed variants fill missing values.
+
+
+
+
+
+## Part D — AI Support Assistant
+
+Features:
+
+- Zero-shot and few-shot ticket triage
+- ChromaDB vector storage
+- TF-IDF and BM25 retrieval
+- Hybrid Reciprocal Rank Fusion
+- Similarity-based refusal guardrail
+- Prompt injection detection
+- Personal information masking
+- Automated and independent human evaluation
+
+### Execution
+
+```bash
+python -m scripts.partD_build_index
+python -m scripts.partD_evaluate
+```
+
+### Evaluation Results
+
+| Metric | Result |
+|---|---:|
+| Ticket triage accuracy (stub) | 100% |
+| Retrieval Hit Rate@3 | 75% |
+| MRR | 0.6224 |
+| Similarity threshold | 0.30 |
+| Combined correct behaviour | 58.33% |
+| Human-judge mean absolute difference | 1.25 |
+| Within-one-point agreement | 62.50% |
+
+ChromaDB integration was successfully verified on Windows. Assignment-permitted deterministic fallbacks were used for unavailable neural models.

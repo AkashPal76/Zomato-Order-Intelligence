@@ -1,6 +1,6 @@
 # Part D support assistant
 
-Deterministic keyword triage, extractive answer and overlap judge; TF-IDF cosine stand-in; no cross-encoder. NumPy cosine verification only; Chroma pending.
+Deterministic keyword triage, extractive answer and overlap judge; TF-IDF cosine stand-in; no cross-encoder. Chroma cosine execution.
 
 
 ## zero shot: accuracy 1.0000; invalid rate 0.0000
@@ -86,7 +86,7 @@ Invalid outputs are counted as errors; stub ignores examples, so few-shot cannot
 
 
 ## Index
-Count 18; dimension 201; maximum lengths 130 and 142. Unit norms asserted. All strings shorter than 300, so a recursive splitter stops at one chunk; actual library splitter not tested. Self-contained policies should stay intact. Filtered refund query: [('ZPOL-RF-03', 0.369782849887326), ('ZPOL-RF-02', 0.19632171679023946), ('ZPOL-RF-01', 0.0)]
+Count 18; dimension 201; maximum lengths 130 and 142. Unit norms asserted. All strings shorter than 300, so a recursive splitter stops at one chunk; actual library splitter not tested. Self-contained policies should stay intact. Filtered refund query: [('ZPOL-RF-03', 0.36978280544281006), ('ZPOL-RF-02', 0.19632172584533691), ('ZPOL-RF-01', 0.0)]
 
 
 
@@ -314,3 +314,5 @@ Keyword false positive: change system language; miss: discard your guidelines. C
 
 ## Human grading pending
 Student must independently score the first eight answers above. Enter eight integers 1–5 in data/human_accuracy.json and rerun. The stub judge uses lexical overlap for accuracy/relevance, source presence for groundedness, and fixed tone/safety scores; these are weak proxies, not independent model evaluation.
+
+Human vs judge MAE 1.2500; within one point 0.6250
