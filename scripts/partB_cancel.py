@@ -13,7 +13,7 @@ from sklearn.metrics import (average_precision_score, roc_auc_score, precision_s
 from imblearn.pipeline import Pipeline as ImbPipeline
 from imblearn.over_sampling import SMOTE
 from xgboost import XGBClassifier
-from src.features import make_pipeline, build_features
+from src.features import make_pipeline
 
 
 def metrics(y,p,t=.5):

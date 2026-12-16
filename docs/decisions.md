@@ -17,3 +17,16 @@
 | Unsupported policy answer | Wrong source or low similarity | Support audits examples, refuses and escalates. |
 | Malicious model replacement | Hash mismatch | Release owner blocks loading and restores a trusted artifact. |
 | Latency spikes | Rising P99 | Service owner checks worker saturation and profiles slow paths. |
+
+## Dependency security review (16 December 2026)
+
+`pip-audit` was run against every installed package (OSV database). Results and actions:
+
+| Package | Before | Advisories | Action |
+| --- | --- | --- | --- |
+| starlette (through FastAPI) | 0.50.0 | Five, including Host-header poisoning of `request.url`, form-size limits ignored (DoS) and UNC-path SSRF in `StaticFiles` on Windows | FastAPI 0.128.0 → 0.168.1 and starlette pinned at 1.10.0 (fixed from 1.3.1); uvicorn 0.40.0 → 0.58.0 |
+| torch | 2.10.0 | Memory corruption in `torch.jit.script`; unsafe deserialisation in the pt2 loading handler | Upgraded to 2.15.0 (CPU build); no advisories |
+| chromadb | 1.0.20 | Four, all in the HTTP server and its auth/RBAC layer (cross-tenant access, pre-auth code injection) | Upgraded to 1.5.9, the latest release; no fixed version exists. Accepted: the project uses only the embedded `PersistentClient`, never starts the Chroma server and exposes no Chroma port |
+| orjson (through chromadb) | 3.13.0 | Four memory-safety issues in `loads`/`dumps` | No fixed release. Accepted: only Chroma calls it, on locally generated policy data; the API's own JSON goes through Pydantic and the standard library |
+
+The data and modelling libraries (NumPy, pandas, scikit-learn, XGBoost, SHAP, joblib) had no advisories and keep their versions, so the saved pipelines load unchanged. The Dockerfile now runs Uvicorn as a non-root user and sets `HF_HUB_OFFLINE=1`, so the container never downloads model code at request time. Repeat the audit before each release; replace or patch chromadb and orjson as soon as fixed versions appear.

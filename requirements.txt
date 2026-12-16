@@ -1,21 +1,31 @@
+# Python 3.12, CPU only. Install the CPU PyTorch wheel with:
+#   python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.15.0+cpu" -r requirements.txt
+# Security review (pip-audit against OSV, 16 Dec 2026) is recorded in docs/decisions.md.
+
+# Data and modelling (unchanged so the saved pipelines stay loadable)
 numpy==2.3.5
 pandas==2.3.3
 scipy==1.17.0
 scikit-learn==1.8.0
 threadpoolctl==3.8.0
 tabulate==0.10.0
-
 xgboost==3.1.3
 joblib==1.5.3
-
 imbalanced-learn==0.14.1
 shap==0.54.1
 
-torch==2.10.0
-fastapi==0.128.0
-uvicorn==0.40.0
+# Neural network and local language models
+torch==2.15.0
+transformers==5.27.1
+sentence-transformers==6.3.0
+
+# Retrieval (embedded, in-process only; never run as a network server)
+chromadb==1.5.9
+
+# Serving; starlette 0.50 had five advisories, fixed from 1.3.1
+fastapi==0.168.1
+starlette==1.10.0
+uvicorn==0.58.0
 pydantic==2.12.5
 httpx==0.28.1
-sentence-transformers==6.3.0
-transformers==5.27.1
-chromadb==1.0.20
+httpx2==2.18.1

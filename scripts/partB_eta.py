@@ -1,5 +1,5 @@
 """Run from repository root: python -m scripts.partB_eta"""
-import hashlib, json, os
+import hashlib, json
 from pathlib import Path
 import joblib
 import numpy as np

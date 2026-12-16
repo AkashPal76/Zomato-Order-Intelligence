@@ -1,8 +1,12 @@
-.venv*
-.env
-__pycache__
 .git
+.venv*
+__pycache__
+*.pyc
+.ruff_cache
+.vscode
 chroma_store
 logs
-.ruff_cache
-*.pyc
+experiments/partD_run.json
+capstone_check.py
+test_capstone_check.py
+docker_check.py
