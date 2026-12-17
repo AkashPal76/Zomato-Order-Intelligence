@@ -30,3 +30,12 @@
 | orjson (through chromadb) | 3.13.0 | Four memory-safety issues in `loads`/`dumps` | No fixed release. Accepted: only Chroma calls it, on locally generated policy data; the API's own JSON goes through Pydantic and the standard library |
 
 The data and modelling libraries (NumPy, pandas, scikit-learn, XGBoost, SHAP, joblib) had no advisories and keep their versions, so the saved pipelines load unchanged. The Dockerfile now runs Uvicorn as a non-root user and sets `HF_HUB_OFFLINE=1`, so the container never downloads model code at request time. Repeat the audit before each release; replace or patch chromadb and orjson as soon as fixed versions appear.
+
+### Code-level hardening (17 December 2026)
+
+| Risk | Change |
+| --- | --- |
+| A replaced `.joblib` file runs code when unpickled | Training scripts record each model's SHA-256 in `models/manifest.json`; the API, gates, review script and challenger verify the hash before loading and refuse unlisted or modified files. `tests/api_checks.py` checks that a tampered copy and an unlisted file are both refused. The PyTorch checkpoint is reloaded with `weights_only=True`. |
+| Absurd inputs reach the models | Order fields now have upper bounds (items ≤ 100, basket ≤ INR 200,000, distance ≤ 100 km, preparation ≤ 180 min, rider load ≤ 30), well above the data's maxima (39 items, INR 39,937, 18 km, 40.4 min, 9 orders). |
+| Exception text leaks paths and library details | `/info` reports only a category (`index missing`, `models or index unavailable`); the traceback goes to the server log. |
+| Slow support replies | The level-2 model check runs only after a level-1 keyword hit, because the blocking rule ignores it otherwise. This removes one language-model call from almost every `/support/ask` request without changing any decision; the evaluation still scores level 2 on every test prompt. |

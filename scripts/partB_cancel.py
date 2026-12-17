@@ -1,18 +1,29 @@
 """Cancellation risk, using the fixed Part A split. Run from repository root."""
-import json, hashlib
+import hashlib
+import json
 from pathlib import Path
+
+import joblib
 import numpy as np
 import pandas as pd
-import joblib
 import shap
-from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.tree import DecisionTreeClassifier, export_text
-from sklearn.model_selection import StratifiedKFold
-from sklearn.metrics import (average_precision_score, roc_auc_score, precision_score, recall_score, f1_score, confusion_matrix)
-from imblearn.pipeline import Pipeline as ImbPipeline
 from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    average_precision_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+)
+from sklearn.model_selection import StratifiedKFold
+from sklearn.tree import DecisionTreeClassifier, export_text
 from xgboost import XGBClassifier
+
+from src.artifacts import record
 from src.features import make_pipeline
 
 
@@ -68,7 +79,7 @@ def main():
     for label,i in zip(['Highest','Median','Lowest'],idx):
         assert abs(base+sv[i].sum()-margin[i])<1e-4
         top=np.argsort(abs(sv[i]))[-3:][::-1]; report += [f'{label}: order {test.order_id.iloc[i]}, probability {risk[i]:.6f}, base {base:.6f}, raw margin {margin[i]:.6f}, reconstructed {base+sv[i].sum():.6f}.',pd.DataFrame({'feature':features[top],'contribution':sv[i,top]}).to_markdown(index=False),f'Operations: {features[top[0]]} {"raises" if sv[i,top[0]]>0 else "lowers"} estimated cancellation risk most among the individual contributions; this is not causal evidence.']
-    Path('models').mkdir(exist_ok=True); path=Path('models/cancel_pipeline.joblib'); joblib.dump(final,path,compress=3); assert path.stat().st_size<25_000_000; assert np.allclose(joblib.load(path).predict_proba(test.head()),final.predict_proba(test.head()))
+    Path('models').mkdir(exist_ok=True); path=Path('models/cancel_pipeline.joblib'); joblib.dump(final,path,compress=3); record(path); assert path.stat().st_size<25_000_000; assert np.allclose(joblib.load(path).predict_proba(test.head()),final.predict_proba(test.head()))
     Path('models/cancel_threshold.json').write_text(json.dumps({'threshold':chosen,'model':best,'cost_fn':120,'cost_fp':15},indent=2)); sweep.to_csv('reports/cancel_cost_sweep.csv',index=False)
     report += [f'SHAP additivity passed for all three orders. Saved model: {path.stat().st_size} bytes; SHA256 {hashlib.sha256(path.read_bytes()).hexdigest()}. Reload prediction assertion passed. Never load untrusted joblib files.']
     Path('reports/partB_cancel_risk.md').write_text('\n\n'.join(report),encoding='utf-8'); print('Manual metrics, Gini, SHAP and reload assertions passed.'); print(results.to_string(index=False)); print('FINAL',best,chosen,path.stat().st_size)

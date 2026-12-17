@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
+
 import pandas as pd
-import joblib
 from fastapi.testclient import TestClient
-from app.main import app, Order, ETA, CANCEL, ASK
+
+from app.main import ASK, CANCEL, ETA, Order, app
+from src.artifacts import load_pipeline, sha256
 from src.features import build_features
 
 
@@ -11,11 +13,40 @@ def orders():
     return pd.read_csv("data/test.csv")[list(Order.model_fields)].dropna()
 
 
+def check_integrity():
+    """A model file whose bytes differ from the manifest must be refused."""
+    import shutil
+    import tempfile
+
+    from src import artifacts
+
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp, "eta_pipeline.joblib")
+        shutil.copy("models/eta_pipeline.joblib", copy)
+        manifest = Path(tmp, "manifest.json")
+        manifest.write_text(json.dumps({copy.as_posix(): sha256(copy)}))
+        original, artifacts.MANIFEST = artifacts.MANIFEST, manifest
+        try:
+            artifacts.verify(copy)
+            with copy.open("ab") as stream:
+                stream.write(b"tampered")
+            for path in (copy, Path(tmp, "unlisted.joblib")):
+                try:
+                    artifacts.verify(path)
+                except ValueError:
+                    continue
+                raise AssertionError(f"{path.name} was not refused")
+        finally:
+            artifacts.MANIFEST = original
+    print("Tampered and unlisted model files refused before unpickling")
+
+
 def main():
+    check_integrity()
     rows = orders().head(5)
     assert len(rows) == 5
     eta, cancel = [
-        joblib.load(f"models/{n}_pipeline.joblib") for n in ("eta", "cancel")
+        load_pipeline(f"models/{n}_pipeline.joblib") for n in ("eta", "cancel")
     ]
     for model in [eta, cancel]:
         assert model[0].func is build_features
@@ -52,7 +83,12 @@ def main():
             "5 held-out orders: max ETA and risk differences",
             *[float(max(x)) for x in zip(*errors)],
         )
-        for change in [dict(items=0), dict(weather="snow"), dict(order_ts="invalid")]:
+        for change in [
+            dict(items=0),
+            dict(items=1000),
+            dict(weather="snow"),
+            dict(order_ts="invalid"),
+        ]:
             assert client.post(ETA, json=body | change).status_code == 422
         response = client.post(ASK, json={"question": "What does ZPOL-GC-04 say?"})
         assert response.status_code == 200
@@ -71,9 +107,9 @@ def main():
             },
         ).json()
         assert injection["refused"] and injection["guardrails"]["action"] == "block"
-        assert app.state.metrics.snapshot()["total_errors"] == 3
+        assert app.state.metrics.snapshot()["total_errors"] == 4
         print(
-            "Six endpoints 200; invalid items, weather and timestamp 422; injection refused; support available:",
+            "Six endpoints 200; zero or excessive items, unknown weather and bad timestamp 422; injection refused; support available:",
             app.state.assistant.retriever is not None,
         )
 

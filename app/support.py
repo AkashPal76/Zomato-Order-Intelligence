@@ -8,6 +8,7 @@ as "<doc_id>: <text>".
 """
 
 import json
+import logging
 import math
 import os
 import re
@@ -30,7 +31,7 @@ UNKNOWN = re.compile(
     r"\b(do not|don't|cannot|can't) (know|find|answer)\b"
     r"|\b(do not|don't) have\b[^.]{0,30}\binformation\b"
     r"|not in the context",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -176,12 +177,14 @@ class Assistant:
         self.retriever = None
         self.error = None
         if not Path(STORE, "chroma.sqlite3").exists():
-            self.error = "index missing; run python -m scripts.partD_build_index"
+            self.error = "index missing"
             return
         try:
             self.retriever = Retriever()
-        except Exception as exc:  # missing models or collection: refuse, never guess
-            self.error = f"{type(exc).__name__}: {exc}"
+        except Exception:  # missing models or collection: refuse, never guess
+            # Details stay server-side; /info only reports the category.
+            logging.getLogger(__name__).exception("support assistant unavailable")
+            self.error = "models or index unavailable"
 
     def generate(self, question, context):
         from app.language import grounded_answer, model_available

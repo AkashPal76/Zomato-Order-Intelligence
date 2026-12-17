@@ -319,7 +319,7 @@ After building the index, start the [API](app/main.py) with `python -m uvicorn a
 | POST `/predict/cancel-risk` | Same order to score, saved threshold, flag and model version. A flag requests confirmation, not cancellation. |
 | POST `/support/ask` | Send `{"question":"What does ZPOL-GC-04 say?"}` to get text, refusal status, sources and guard decisions. |
 
-Both prediction pipelines load at startup. The first transformation uses the restaurant counts saved during training, even for a single request. See the [API checks](tests/api_checks.py) for payloads built from complete test orders.
+Both prediction pipelines load at startup, after their SHA-256 is checked against `models/manifest.json`; a modified or unlisted model file is refused rather than unpickled. The first transformation uses the restaurant counts saved during training, even for a single request. See the [API checks](tests/api_checks.py) for payloads built from complete test orders.
 
 | Command | Expected result |
 | --- | --- |

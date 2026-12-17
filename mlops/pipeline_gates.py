@@ -1,12 +1,15 @@
 """Release checks against the actual fitted transformations and held-out outputs."""
 
-import argparse, json
+import argparse
+import json
 from pathlib import Path
-import joblib
+
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, root_mean_squared_error
-from src.features import NUM, CAT
+
+from src.artifacts import load_pipeline
+from src.features import CAT, NUM
 
 
 def data_quality(train, pipelines, min_share=0.05):
@@ -75,7 +78,7 @@ def main():
     if args.fail_demo:
         train = train.assign(items=1)
     pipelines = {
-        n: joblib.load(f"models/{n}_pipeline.joblib") for n in ["eta", "cancel"]
+        n: load_pipeline(f"models/{n}_pipeline.joblib") for n in ["eta", "cancel"]
     }
     threshold = json.loads(Path("models/cancel_threshold.json").read_text())[
         "threshold"

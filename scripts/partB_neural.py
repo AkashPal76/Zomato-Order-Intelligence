@@ -3,14 +3,22 @@ import copy
 import json
 import random
 from pathlib import Path
-import joblib
+
 import numpy as np
 import pandas as pd
 import torch
+from sklearn.metrics import (
+    average_precision_score,
+    confusion_matrix,
+    precision_score,
+    recall_score,
+)
+from sklearn.model_selection import train_test_split
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import average_precision_score, precision_score, recall_score, confusion_matrix
+
+from src.artifacts import load_pipeline, record
+
 
 class CancelMLP(nn.Module):
     def __init__(self, n):
@@ -42,7 +50,7 @@ def main():
     random.seed(42); np.random.seed(42); torch.manual_seed(42)
     torch.set_num_threads(1); torch.use_deterministic_algorithms(True)
     train=pd.read_csv('data/train.csv'); test=pd.read_csv('data/test.csv')
-    tree=joblib.load('models/cancel_pipeline.joblib') # trusted local artifact only
+    tree=load_pipeline('models/cancel_pipeline.joblib')
     rule=json.loads(Path('models/cancel_threshold.json').read_text())
     pre=tree[:-1]
     a,b=train_test_split(train,test_size=.2,stratify=train.cancelled,random_state=42)
@@ -76,7 +84,7 @@ def main():
         else: stale+=1
         if stale>=8: break
     model.load_state_dict(state); before=logits(model,v)
-    path=Path('models/cancel_mlp.pt'); torch.save(model.state_dict(),path)
+    path=Path('models/cancel_mlp.pt'); torch.save(model.state_dict(),path); record(path)
     fresh=CancelMLP(n); fresh.load_state_dict(torch.load(path,map_location='cpu',weights_only=True))
     delta=(before-logits(fresh,v)).abs().max().item(); assert delta<=1e-6
     assert path.stat().st_size<25_000_000

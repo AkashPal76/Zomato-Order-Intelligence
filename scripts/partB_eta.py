@@ -1,17 +1,27 @@
 """Run from repository root: python -m scripts.partB_eta"""
-import hashlib, json
+import hashlib
+import json
 from pathlib import Path
+
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.model_selection import KFold, train_test_split, GridSearchCV, RandomizedSearchCV, cross_val_score
-from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet
-from sklearn.neighbors import KNeighborsRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
-from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+from sklearn.linear_model import ElasticNet, Lasso, LinearRegression, Ridge
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import (
+    GridSearchCV,
+    KFold,
+    RandomizedSearchCV,
+    cross_val_score,
+    train_test_split,
+)
+from sklearn.neighbors import KNeighborsRegressor
 from xgboost import XGBRegressor
+
+from src.artifacts import record as record_hash
 from src.features import make_pipeline
 
 SEED=42
@@ -75,7 +85,7 @@ def main():
     mean,pipe,chosen=min(candidates,key=lambda x:x[0]); final=clone(pipe).fit(train,y); pred=final.predict(test); baseline=rmse(yt,np.full(len(test),y.mean())); score=rmse(yt,pred); reduction=100*(1-score/baseline)
     rows.append(dict(chosen,run_id='FINAL',test_rmse=score,test_mae=mean_absolute_error(yt,pred),test_r2=r2_score(yt,pred),notes='Selected by minimum training CV RMSE; refitted on full train'))
     pd.DataFrame(rows).to_csv('experiments/experiment_log.csv',index=False)
-    path=Path('models/eta_pipeline.joblib'); joblib.dump(final,path,compress=3); assert path.stat().st_size<25_000_000; np.testing.assert_allclose(joblib.load(path).predict(test.head()),pred[:5])
+    path=Path('models/eta_pipeline.joblib'); joblib.dump(final,path,compress=3); record_hash(path); assert path.stat().st_size<25_000_000; np.testing.assert_allclose(joblib.load(path).predict(test.head()),pred[:5])
     residual=yt.to_numpy()-pred; d=test.distance_km; bands=pd.cut(d,[-np.inf,3,7,np.inf],labels=['short','medium','long']).astype(object).fillna('distance missing')
     def segments(groups):
         return pd.DataFrame([{'segment':str(g),'n':int((groups==g).sum()),'RMSE':rmse(yt[groups==g],pred[groups==g]),'residual_std':float(np.std(residual[groups==g],ddof=1))} for g in sorted(groups.unique())])

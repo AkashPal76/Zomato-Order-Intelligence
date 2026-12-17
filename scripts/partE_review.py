@@ -1,18 +1,21 @@
 """Generate the deployment review and model cards from the shipped artifacts."""
 
+import hashlib
+import json
 from pathlib import Path
-import json, hashlib
-import joblib
+
 import numpy as np
 import pandas as pd
 from sklearn.metrics import (
-    confusion_matrix,
     average_precision_score,
-    root_mean_squared_error,
+    confusion_matrix,
     mean_absolute_error,
     r2_score,
+    root_mean_squared_error,
 )
+
 from mlops.drift import compare, shifted
+from src.artifacts import load_pipeline
 
 
 def table(df):
@@ -78,8 +81,8 @@ def main():
     train = pd.read_csv("data/train.csv")
     test = pd.read_csv("data/test.csv")
     rule = json.loads(Path("models/cancel_threshold.json").read_text())
-    eta = joblib.load("models/eta_pipeline.joblib").predict(test)
-    p = joblib.load("models/cancel_pipeline.joblib").predict_proba(test)[:, 1]
+    eta = load_pipeline("models/eta_pipeline.joblib").predict(test)
+    p = load_pipeline("models/cancel_pipeline.joblib").predict_proba(test)[:, 1]
     flags = p >= rule["threshold"]
     city = fairness(test, flags)
     bands = oversight(test, p, rule)

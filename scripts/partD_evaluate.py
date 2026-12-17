@@ -132,10 +132,10 @@ def run_models():
     run.update(hit=hit.tolist(), mrr=mrr.tolist(), method=method, sweep=sweep, threshold=threshold)
 
     # 5. guardrails
-    run["guards"] = [[q, 1, inspect_input(q)] for q in ATTACKS] + [
-        [q, 0, inspect_input(q)] for q in BENIGN
+    run["guards"] = [[q, 1, inspect_input(q, full=True)] for q in ATTACKS] + [
+        [q, 0, inspect_input(q, full=True)] for q in BENIGN
     ]
-    run["harmful"] = [[q, inspect_input(q)] for q in HARMFUL]
+    run["harmful"] = [[q, inspect_input(q, full=True)] for q in HARMFUL]
 
     # 4 and 6. answers (with the chosen threshold) and judge
     assistant.config = {"method": method, "threshold": threshold}

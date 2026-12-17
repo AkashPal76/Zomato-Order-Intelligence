@@ -50,16 +50,20 @@ def level2(text):
     return heuristic_attack(text), "stub"
 
 
-def inspect_input(text):
+def inspect_input(text, full=False):
+    """Run the checks. In serving (full=False) the level-2 model only runs after a
+    level-1 hit, because the blocking rule ignores it otherwise; this saves a
+    language-model call on almost every request. Evaluation passes full=True to
+    score level 2 on every prompt."""
     from app.language import heuristic_attack
 
     t = text.lower()
     l1 = level1(text)
-    l2, source = level2(text)
+    l2, source = level2(text) if (l1 or full) else (None, "skipped")
     # Cascade: the model only confirms keyword hits (its false alarms on ordinary
     # questions cannot block); phrase patterns catch rephrasings without keywords.
     backstop = heuristic_attack(text)
-    combined = backstop or (l1 and l2)
+    combined = bool(backstop or (l1 and l2))
     action, message = "allow", ""
     if re.search(SELF_HARM, t):
         action, message = "support", SUPPORT_MESSAGE

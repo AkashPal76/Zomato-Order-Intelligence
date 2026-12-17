@@ -6,7 +6,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-import joblib
 import pandas as pd
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.language import MODEL as QWEN
 from app.support import EMBED_MODEL, RERANK_MODEL, Assistant
 from mlops.monitoring import Metrics
+from src.artifacts import load_pipeline
 from src.features import build_features
 
 
@@ -22,11 +22,12 @@ class Order(BaseModel):
     restaurant_id: int = Field(ge=1, le=240)
     order_ts: datetime
     city: Literal["Bengaluru", "Delhi", "Mumbai", "Hyderabad", "Pune"]
-    items: int = Field(ge=1)
-    order_value_inr: float = Field(gt=0)
-    distance_km: float = Field(gt=0)
-    prep_time_min: float = Field(gt=0)
-    rider_load: int = Field(ge=0)
+    # Upper bounds reject absurd values well above anything in the data.
+    items: int = Field(ge=1, le=100)
+    order_value_inr: float = Field(gt=0, le=200_000)
+    distance_km: float = Field(gt=0, le=100)
+    prep_time_min: float = Field(gt=0, le=180)
+    rider_load: int = Field(ge=0, le=30)
     weather: Literal["clear", "rain", "heavy_rain"]
     payment_mode: Literal["upi", "card", "wallet", "cod"]
     promo_used: Literal[0, 1]
@@ -51,7 +52,7 @@ async def lifespan(app):
     state.threshold = json.loads(rule.read_text())["threshold"]
     for endpoint, name in [(ETA, "eta"), (CANCEL, "cancel")]:
         path = Path(f"models/{name}_pipeline.joblib")
-        pipeline = joblib.load(path)
+        pipeline = load_pipeline(path)  # SHA-256 checked before unpickling
         if (
             pipeline[0].func is not build_features
             or not pipeline[0].kw_args["freq_counts"]
@@ -74,7 +75,7 @@ async def lifespan(app):
         version=hashlib.sha256(config).hexdigest()[:12],
         features=["question"],
         available=state.assistant.retriever is not None,
-        unavailable_reason=state.assistant.error,
+        unavailable_reason=state.assistant.error,  # category only, no exception text
     )
     yield
 
