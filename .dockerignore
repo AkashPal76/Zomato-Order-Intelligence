@@ -10,3 +10,7 @@ experiments/partD_run.json
 capstone_check.py
 test_capstone_check.py
 docker_check.py
+.env
+.env.*
+*.pem
+*.key

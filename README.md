@@ -1,4 +1,4 @@
-# Zomato Order Intelligence (ZOI)
+# Zomato Order Intelligence 
 
 How long will delivery take? Which orders warrant a confirmation call? What can support promise when something goes wrong? This project studies those decisions with synthetic orders, customer profiles, ratings and policy documents. It uses no real Zomato data or policies.
 
@@ -350,3 +350,16 @@ Build with `docker build -t zoi .`, then run `docker run --rm -p 8000:8000 zoi`.
 | `anomaly_truth.csv` | `order_id` of the 120 orders into which an abnormal basket (25 to 39 items, INR 14,000 to 40,000) was injected. Use it only to score anomaly detectors in Part C. |
 
 The four split files contain cleaned orders plus `is_value_outlier`; only the imputed variants fill missing values.
+
+
+
+
+### Docker verification results
+
+The Docker image was successfully built and executed using Docker Desktop. All six API endpoints returned HTTP 200. Offline and container API predictions were compared across five held-out orders.
+
+The maximum ETA prediction difference was 7.1054 × 10⁻¹⁵, and the maximum cancellation-risk difference was 0.0. All seven artifact and dataset hashes matched. CPU-only PyTorch, input validation, prompt injection rejection and safe refusal behaviour were verified.
+
+The container excludes the local neural model cache and ChromaDB index, so full neural answer generation inside Docker was not evaluated.
+
+Detailed execution evidence is available in [Docker Verification Report](docs/docker_verification.md).
