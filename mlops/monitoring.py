@@ -1,10 +1,11 @@
 """Process-local metrics; one line per prediction attempt, without request data."""
 
-from collections import deque
-from datetime import datetime, timezone
 import json
+from collections import deque
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
+
 import numpy as np
 
 
@@ -19,7 +20,7 @@ class Metrics:
 
     def record(self, endpoint, version, prediction, confidence, ms, status):
         row = dict(
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             endpoint=endpoint,
             model_version=version,
             prediction=prediction,

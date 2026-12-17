@@ -1,11 +1,12 @@
 """Build the image and exercise the running container: python -m scripts.partE_docker_check [fixtures.json] [port]"""
 import json
 import subprocess
+import sys
 import time
 from pathlib import Path
-from urllib.request import Request, urlopen
 from urllib.error import URLError
-import sys
+from urllib.request import Request, urlopen
+
 
 def docker(*args):
     return subprocess.check_output(["docker", *args], text=True).strip()

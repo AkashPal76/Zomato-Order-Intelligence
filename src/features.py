@@ -4,9 +4,9 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 NUM = ['items','order_value_inr','distance_km','prep_time_min','rider_load','promo_used','hour','peak_hour','hour_sin','hour_cos','restaurant_frequency','distance_rain','rating','avg_prep_min','price_tier']
 CAT = ['city','weather','payment_mode','cuisine','distance_band']

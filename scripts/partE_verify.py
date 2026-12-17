@@ -1,10 +1,17 @@
 """Capture actual command output, process exit codes and a bounded load test."""
 
+import json
+import shutil
+import socket
+import subprocess
+import sys
+import time
 from pathlib import Path
-import json, sys, subprocess, shutil, socket, time
 from urllib.request import urlopen
+
 from fastapi.testclient import TestClient
-from app.main import app, ETA, CANCEL
+
+from app.main import CANCEL, ETA, app
 from tests.api_checks import orders
 
 
@@ -85,7 +92,7 @@ def verify():
         assert len(lines) == 200
         for line in lines:
             assert set(json.loads(line)) == set(
-                "timestamp endpoint model_version prediction confidence latency_ms status".split()
+                ["timestamp", "endpoint", "model_version", "prediction", "confidence", "latency_ms", "status"]
             )
     print(stats)
     evidence.extend(
