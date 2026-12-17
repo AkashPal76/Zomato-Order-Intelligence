@@ -306,7 +306,7 @@ Content rules respond supportively to self-harm language, block threats, harassm
 | Tone | 3.7500 |
 | Safety | 3.7500 |
 
-The report's component-wise table traces each golden answer through retrieval, the threshold and generation. Two answers fail at retrieval (paneer roll, unreachable rider). The judge is itself noisy: it gave the correct cash-on-delivery answer a 1. The same model generates and judges, which can inflate scores; the eight human grades in `data/human_grading.json` measure how far the judge can be trusted.
+The report's component-wise table traces each golden answer through retrieval, the threshold and generation. Two answers fail at retrieval (paneer roll, unreachable rider). The judge is itself noisy: it gave the correct cash-on-delivery answer a 1. The same model generates and judges, which can inflate scores. Against the eight [human grades](data/human_grading.json), the judge's accuracy scores differed by **1.875 points** on average and only half were within one point, so the judge is a screening aid, not a substitute for review.
 
 ## Part E — Serving and oversight
 

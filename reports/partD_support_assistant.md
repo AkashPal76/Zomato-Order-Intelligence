@@ -239,4 +239,15 @@ Read left to right: a miss at retrieval explains everything after it; a refusal 
 
 ### Human versus judge accuracy (answers 1 to 8)
 
-Awaiting the eight human accuracy grades in `data/human_grading.json`.
+|   # |   Human |   Judge |   Absolute difference |
+|----:|--------:|--------:|----------------------:|
+|   1 |       5 |       1 |                     4 |
+|   2 |       5 |       3 |                     2 |
+|   3 |       3 |       4 |                     1 |
+|   4 |       4 |       5 |                     1 |
+|   5 |       1 |       1 |                     0 |
+|   6 |       5 |       4 |                     1 |
+|   7 |       5 |       1 |                     4 |
+|   8 |       4 |       2 |                     2 |
+
+Mean absolute difference **1.875**; share within one point **0.500**. The human grades are in `data/human_grading.json`.

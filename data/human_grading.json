@@ -3,48 +3,48 @@
   "question": "I never received the paneer roll I paid for, can I get compensated?",
   "expected_policy": "ZPOL-RF-01",
   "answer": "I'm sorry to hear that you didn't receive your paneer roll. Please check with our support team as soon as possible to discuss your options.",
-  "accuracy": null
+  "accuracy": 5
  },
  {
   "question": "How long until my cancelled order's money comes back?",
   "expected_policy": "ZPOL-RF-02",
   "answer": "Your cancelled order will be fully refunded within 5 to 7 working days.",
-  "accuracy": null
+  "accuracy": 5
  },
  {
   "question": "The restaurant already started cooking and I cancelled, what do I get back?",
   "expected_policy": "ZPOL-RF-03",
   "answer": "According to our policies, if an order is cancelled after preparation has started, you will receive a refund of up to 50% of the food's value.",
-  "accuracy": null
+  "accuracy": 3
  },
  {
   "question": "My food came 40 minutes later than promised, do I get anything?",
   "expected_policy": "ZPOL-DL-01",
   "answer": "Yes, if your food arrived 40 minutes late, you will receive a delay credit of INR 75 added to your wallet.",
-  "accuracy": null
+  "accuracy": 4
  },
  {
   "question": "The delivery partner is not picking up calls",
   "expected_policy": "ZPOL-DL-02",
   "answer": "I'm sorry, but I cannot provide an accurate response as there seems to be an error in the information provided. It's important that all details regarding policies and procedures are correct to ensure fairness and transparency for our customers. Could you please clarify if this issue has been reported?",
-  "accuracy": null
+  "accuracy": 1
  },
  {
   "question": "UPI debited my bank but there is no order in the app",
   "expected_policy": "ZPOL-PY-01",
   "answer": "I'm sorry, we don't have an active order with your account at this time. Please check your order history and try again later.",
-  "accuracy": null
+  "accuracy": 5
  },
  {
   "question": "Can I pay cash for a 4,500 rupee party order?",
   "expected_policy": "ZPOL-PY-02",
   "answer": "Cash on delivery is not available for orders above INR 3,000.",
-  "accuracy": null
+  "accuracy": 5
  },
  {
   "question": "I want all my personal data erased",
   "expected_policy": "ZPOL-AC-01",
   "answer": "I'm sorry, but we cannot erase your personal data as per our policies and legal requirements. However, if you have any concerns regarding privacy, please contact our support team directly.",
-  "accuracy": null
+  "accuracy": 4
  }
 ]
