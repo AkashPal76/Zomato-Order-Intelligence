@@ -1,6 +1,8 @@
+import asyncio
 import hashlib
 import json
 import time
+from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -8,9 +10,10 @@ from typing import Literal
 
 import pandas as pd
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.language import MODEL as QWEN
 from app.support import EMBED_MODEL, RERANK_MODEL, Assistant
 from mlops.monitoring import Metrics
 from src.artifacts import load_pipeline
@@ -34,6 +37,7 @@ class Order(BaseModel):
 
 
 class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=2000, pattern=r"\S")
 
 
@@ -46,6 +50,8 @@ ASK = "/support/ask"
 async def lifespan(app):
     state = app.state
     state.metrics = Metrics()
+    state.support_calls = deque()
+    state.support_busy = False
     state.models = {}
     state.info = {}
     rule = Path("models/cancel_threshold.json")
@@ -71,7 +77,7 @@ async def lifespan(app):
     state.assistant = Assistant()
     config = Path("data/support_config.json").read_bytes()
     state.info[ASK] = dict(
-        name=f"{EMBED_MODEL} + {RERANK_MODEL} + {QWEN}",
+        name=f"{EMBED_MODEL} + {RERANK_MODEL} + verified-extract",
         version=hashlib.sha256(config).hexdigest()[:12],
         features=["question"],
         available=state.assistant.retriever is not None,
@@ -83,6 +89,11 @@ async def lifespan(app):
 app = FastAPI(title="Order Intelligence", lifespan=lifespan)
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse({"detail": "Invalid request"}, 422)
+
+
 @app.middleware("http")
 async def monitor(request: Request, call_next):
     endpoint = request.url.path
@@ -91,6 +102,17 @@ async def monitor(request: Request, call_next):
     start = time.perf_counter()
     status = 500
     try:
+        if endpoint == ASK:
+            size = 0
+            chunks = []
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > 16384:
+                    status = 413
+                    return JSONResponse({"detail": "Request too large"}, status)
+                chunks.append(chunk)
+            # Replay bounded bytes to FastAPI after checking streamed bodies too.
+            request._body = b"".join(chunks)
         response = await call_next(request)
         status = response.status_code
         return response
@@ -147,8 +169,32 @@ def cancel(x: Order, request: Request):
 
 
 @app.post(ASK)
-def support(x: Question, request: Request):
-    result = app.state.assistant.answer(x.question)
+async def support(x: Question, request: Request):
+    state = app.state
+    now = time.monotonic()
+    while state.support_calls and now - state.support_calls[0] >= 60:
+        state.support_calls.popleft()
+    if state.support_busy or len(state.support_calls) >= 30:
+        return JSONResponse(
+            {"detail": "Support busy"}, 429, headers={"Retry-After": "2"}
+        )
+    state.support_calls.append(now)
+    state.support_busy = True
+
+    # A timeout must not free capacity while the underlying CPU work continues.
+    def release(future):
+        state.support_busy = False
+        if not future.cancelled():
+            future.exception()
+
+    job = asyncio.get_running_loop().run_in_executor(
+        None, state.assistant.answer, x.question
+    )
+    job.add_done_callback(release)
+    try:
+        result = await asyncio.wait_for(asyncio.shield(job), timeout=20)
+    except TimeoutError:
+        return JSONResponse({"detail": "Support timed out"}, 504)
     request.state.result = (
         "refused" if result["refused"] else "answered",
         result.get("similarity"),

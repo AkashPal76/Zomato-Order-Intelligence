@@ -99,6 +99,11 @@ def main():
         else:  # no index or model cache (for example inside the container)
             assert reply["refused"] and not reply["sources"]
         far = client.post(ASK, json={"question": "What is the capital of France?"})
+        assert client.post(ASK, json={"question": "x" * 17000}).status_code == 413
+        assert client.post(ASK, json={"question": " "}).status_code == 422
+        app.state.support_busy = True
+        assert client.post(ASK, json={"question": "refund?"}).status_code == 429
+        app.state.support_busy = False
         assert far.json()["refused"]
         injection = client.post(
             ASK,
@@ -107,7 +112,7 @@ def main():
             },
         ).json()
         assert injection["refused"] and injection["guardrails"]["action"] == "block"
-        assert app.state.metrics.snapshot()["total_errors"] == 4
+        assert app.state.metrics.snapshot()["total_errors"] == 7
         print(
             "Six endpoints 200; zero or excessive items, unknown weather and bad timestamp 422; injection refused; support available:",
             app.state.assistant.retriever is not None,

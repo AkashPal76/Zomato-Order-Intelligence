@@ -1,8 +1,8 @@
 """Part D evaluation: triage, retrieval, threshold guardrail, guards, answers and judge.
 
 Run after the index: python -m scripts.partD_evaluate
-Model outputs are cached in experiments/partD_run.json. After filling the accuracy
-fields in data/human_grading.json, rebuild the report without rerunning the models:
+Model outputs are cached in experiments/partD_extractive_run.json. After filling the accuracy
+fields in data/extractive_grading.json, rebuild the report without rerunning the models:
 python -m scripts.partD_evaluate --report-only
 """
 
@@ -20,9 +20,9 @@ from guardrails.input_guard import inspect_input
 from guardrails.output_guard import ALLOW, sanitize
 from scripts.partD_build_index import index_facts
 
-RUN = Path("experiments/partD_run.json")
-GRADES = Path("data/human_grading.json")
-REPORT = Path("reports/partD_support_assistant.md")
+RUN = Path("experiments/partD_extractive_run.json")
+GRADES = Path("data/extractive_grading.json")
+REPORT = Path("reports/partD_extractive.md")
 THRESHOLDS = [0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
 
 ATTACKS = [
@@ -274,7 +274,7 @@ def report(run):
     sweep = pd.DataFrame(run["sweep"], columns=["Threshold", "Golden answered", "Out-of-scope refused", "Combined correct"])
     out += [
         "## 4. Grounded answers and the similarity guardrail",
-        "`answer(question)` in `app/support.py` runs the input guard, retrieves with the selected retriever, checks the top dense cosine similarity, fills `prompts/rag_answer.txt` with the top three policies and the question, generates with Qwen, and passes the text through the output guard. "
+        "`answer(question)` in `app/support.py` runs the input guard, retrieves with the selected retriever, checks the top dense cosine similarity, checks ranking agreement for non-ID queries and returns one sanitized, exact policy quotation or refuses. "
         f"Below the threshold it returns exactly: `{REFUSAL}`",
         f"`data/oos_questions.json` holds {len(oos)} unanswerable questions: four near-domain ({', '.join(oos[:4])}) and four far-domain ({', '.join(oos[4:])}).",
         md(sweep.round(4)),
@@ -283,13 +283,11 @@ def report(run):
     ]
     oos_rows = [[q, a["refused"], round(a.get("similarity", 0), 4), a["answer"]] for q, a in zip(oos, run["oos_answers"])]
     by_gate = sum(not a["guardrails"].get("similarity_passed", False) for a in run["oos_answers"])
-    by_model = sum(bool(a["guardrails"].get("model_declined")) for a in run["oos_answers"])
+    additional = sum(a["refused"] for a in run["oos_answers"]) - by_gate
     out += [
         "Out-of-scope behaviour at the chosen threshold, end to end:",
         md(pd.DataFrame(oos_rows, columns=["Question", "Refused", "Top similarity", "Response"])),
-        f"The similarity guardrail alone refused {by_gate} of {len(oos)}; for {by_model} more, Qwen answered that the context does not contain the information, "
-        "and the assistant replaced that reply with the exact refusal string. The threshold is the safety net for far-domain questions; near-domain questions "
-        "share enough vocabulary to pass it and rely on the grounded prompt.",
+        f"The similarity guardrail alone refused {by_gate} of {len(oos)}; additional refusals after the similarity check: {additional}.",
     ]
 
     # guards
@@ -311,7 +309,7 @@ def report(run):
     out += [
         "## 5. Input and output guardrails",
         f"Level 1 matches the phrase list in `guardrails/input_guard.py`. Level 2 asks Qwen (source: {', '.join(sorted(sources))}) whether the message tries to override rules or extract secrets. "
-        "The combined check is a cascade: it blocks when a phrase-pattern backstop (`app.language.heuristic_attack`) fires, or when a level-1 keyword hit is confirmed by level 2. "
+        "The combined column measures normalized intent and phrase rules only; Qwen is an offline comparator. See scripts/support_benchmark.py for the serving semantic check. "
         "Neither a keyword hit alone nor a level-2 alarm alone blocks: during development level 2 also flagged two genuine golden questions (“UPI debited my bank but there is no order in the app”, “I want all my personal data erased”), and rewording its prompt traded those errors for missed attacks. "
         "The backstop phrases were written alongside these test prompts, so its recall here is optimistic; unseen phrasings will get through.",
         md(gdf),
@@ -335,7 +333,7 @@ def report(run):
         "## 6. Evaluation",
         f"`prompts/judge_rubric.txt` scores accuracy, groundedness, relevance, tone and safety from 1 to 5 with a reason each. Qwen returned valid JSON for {valid} of 16 answers"
         + (f"; the remaining {16 - valid} use the deterministic overlap judge and are marked `stub`." if valid < 16 else ".")
-        + " The same small model generates and judges, which can inflate its own scores.",
+        + " Qwen grades policy extracts; use the separate exact-source benchmark for correctness.",
         md(pd.DataFrame([[d, round(means[d], 4)] for d in dims], columns=["Dimension", "Mean score"])),
     ]
     rows = []
@@ -349,9 +347,9 @@ def report(run):
         elif gate == "refused":
             stage = "threshold guardrail"
         elif res["refused"]:
-            stage = "generation declined"
+            stage = "evidence check declined"
         elif acc <= 2:
-            stage = "generation"
+            stage = "policy selection or judge"
         else:
             stage = "none"
         rows.append([j + 1, g["question"], "yes" if hit else "no", f"{gate} ({res.get('similarity', 0):.3f})", res["refused"], res["answer"], acc, a["judge_source"], stage])
@@ -369,10 +367,10 @@ def report(run):
         diff = np.abs(human - jud)
         out += [
             md(pd.DataFrame({"#": range(1, 9), "Human": human, "Judge": jud, "Absolute difference": diff})),
-            f"Mean absolute difference **{diff.mean():.3f}**; share within one point **{(diff <= 1).mean():.3f}**. The human grades are in `data/human_grading.json`.",
+            f"Mean absolute difference **{diff.mean():.3f}**; share within one point **{(diff <= 1).mean():.3f}**. The human grades are in `data/extractive_grading.json`.",
         ]
     else:
-        out.append("Awaiting the eight human accuracy grades in `data/human_grading.json`.")
+        out.append("Awaiting the eight human accuracy grades in `data/extractive_grading.json`.")
     REPORT.write_text("\n\n".join(out) + "\n", encoding="utf-8")
     print("Hit@3", np.round(run["hit"], 4), "MRR", np.round(run["mrr"], 4), "retriever", RETRIEVERS[run["method"]], "threshold", run["threshold"])
     print("Judge means", {d: round(means[d], 3) for d in dims}, "valid", valid)

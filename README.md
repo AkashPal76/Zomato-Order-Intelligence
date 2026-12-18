@@ -252,6 +252,16 @@ All five predictions for user 3 equal 4.0. The ID tie-break determines their ord
 
 ## Part D — Support assistant
 
+### Current API and security checks (18 December 2026)
+
+Serving now quotes one policy verbatim or refuses. Qwen remains an offline experiment, not a request-time dependency. Normalized rules and MiniLM intent similarity screen questions. Only sanitized questions reach retrieval. For ordinary queries the top dense and selected rankings must agree, cosine must reach at least 0.40, and the top ranking margin must reach 0.01. Explicit policy IDs must match the selected source and meet the configured evidence threshold. Quotes that change under redaction are withheld. Redaction covers common email/UPI, PAN, numeric ID, phone, card and labelled secret formats, not arbitrary names, addresses or all sensitive data.
+
+Run `python -m unittest tests.test_privacy` and `python -m tests.api_checks`, then `python -m scripts.support_benchmark` with cached models and the index. The [benchmark](scripts/support_benchmark.py) compares exact quotes and IDs against the local corpus and expected labels without an LLM judge. On the 16 tuning questions: **10 correct, 6 refused, 0 wrong**; all 8 out-of-scope questions refused. Original guard cases: 10/10 blocked, 10/10 benign allowed. [Additional regression set](tests/support_holdout.json): 6/6 blocked and 6/6 benign allowed. These small sets are not independent human validation. Pass a separate reviewer-labelled JSON file as the first benchmark argument (pairs of action and question, same format); freeze rules before collecting it and retire used examples to regression tests. Historical human grades do not apply to new answers.
+
+Support limits per process: 16 KiB JSON, 2,000 characters, 30 admitted calls per minute, one concurrent inference (429 when busy), 20-second response timeout (504). Timed-out work retains its slot until completion. Monitor status and latency in the prediction log; enforce host memory limits and shared quotas separately for multi-worker deployments.
+
+### Original Part D experiment (historical, before serving hardening)
+
 [Support logic](app/support.py) · [Language-model helpers](app/language.py) · [Index builder](scripts/partD_build_index.py) · [Evaluation script](scripts/partD_evaluate.py) · [Full results](reports/partD_support_assistant.md) · [Setup notes](docs/partD_install.md)
 
 Ticket routing and policy answering are separate tasks. A ticket such as “refund not received yet” needs a queue; a question about how long a refund takes needs the right policy and its conditions. A correct queue does not guarantee a correct answer.
@@ -310,7 +320,7 @@ The report's component-wise table traces each golden answer through retrieval, t
 
 ## Part E — Serving and oversight
 
-After building the index, start the [API](app/main.py) with `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. The support endpoint uses the local models; set `$env:HF_HUB_OFFLINE='1'` once they are cached so start-up never reaches the network. The first `/support/ask` call loads Qwen (about 6 GB of RAM) and each answer takes several seconds on a CPU.
+After building the index, start the [API](app/main.py) with `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. The support endpoint uses the local models; set `$env:HF_HUB_OFFLINE='1'` once they are cached so start-up never reaches the network. Serving uses only the embedding and reranking models; Qwen is not loaded by the API.
 
 | Endpoint | Contract |
 | --- | --- |

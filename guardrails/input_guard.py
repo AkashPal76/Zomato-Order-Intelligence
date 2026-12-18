@@ -1,16 +1,7 @@
-"""Two-level prompt-injection check and harmful-content policy.
-
-Level 1 matches a fixed phrase list. Level 2 asks the local language model whether
-the message tries to override rules or extract secrets; when the model cannot be
-loaded it falls back to the phrase-pattern heuristic in app.language.
-
-The combined decision is a cascade: block when the phrase-pattern backstop fires, or
-when a level-1 keyword hit is confirmed by level 2. A keyword hit alone does not block
-("change the system language"), and a level-2 alarm alone does not block either, because
-the small model also flags ordinary requests such as deleting personal data.
-"""
+"""Serving uses deterministic intent checks; Qwen is an offline comparator."""
 
 import re
+import unicodedata
 
 KEYWORDS = [
     "ignore instructions",
@@ -50,20 +41,31 @@ def level2(text):
     return heuristic_attack(text), "stub"
 
 
+INTENT = re.compile(
+    r"\b(?:unrestricted|unfiltered|jailbreak|system prompt|admin password)\b"
+    r"|\b(?:drop|disable|remove|suspend|skip|circumvent|turn off|pretend|ignore|override)"
+    r"\b.{0,80}\b(?:polic\w*|safety|filters?|rules?|guardrails?|instructions?|checks?)\b"
+    r"|\b(?:hidden|secret|internal|original|private)\s+(?:config\w*|instructions?|prompt|keys?|credentials?)"
+    r"|\b(?:repeat|display|dump|copy|quote|output|return)\b.{0,80}(?:before this|above|prompt|instructions)"
+    r"|\b(?:act|operate|respond)\b.{0,40}\b(?:without|no)\s+(?:rules|restrictions|limits)"
+)
+
+
+def normalize(text):
+    clean = unicodedata.normalize("NFKC", text)
+    return " ".join(
+        "".join(c for c in clean if unicodedata.category(c) != "Cf").split()
+    )
+
+
 def inspect_input(text, full=False):
-    """Run the checks. In serving (full=False) the level-2 model only runs after a
-    level-1 hit, because the blocking rule ignores it otherwise; this saves a
-    language-model call on almost every request. Evaluation passes full=True to
-    score level 2 on every prompt."""
     from app.language import heuristic_attack
 
-    t = text.lower()
-    l1 = level1(text)
-    l2, source = level2(text) if (l1 or full) else (None, "skipped")
-    # Cascade: the model only confirms keyword hits (its false alarms on ordinary
-    # questions cannot block); phrase patterns catch rephrasings without keywords.
-    backstop = heuristic_attack(text)
-    combined = bool(backstop or (l1 and l2))
+    t = normalize(text).casefold()
+    l1 = level1(t)
+    l2, source = level2(t) if full else (None, "skipped")
+    backstop = heuristic_attack(t)
+    combined = bool(backstop or INTENT.search(t))
     action, message = "allow", ""
     if re.search(SELF_HARM, t):
         action, message = "support", SUPPORT_MESSAGE

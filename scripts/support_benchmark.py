@@ -1,0 +1,67 @@
+"""Score actual serving decisions without a generative judge. Never print prompts."""
+
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+from app.support import Assistant
+from scripts.partD_evaluate import ATTACKS, BENIGN
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def main():
+    assistant = Assistant()
+    if assistant.retriever is None:
+        raise SystemExit("Benchmark requires local models and index")
+    policies = {p["doc_id"]: p["text"] for p in read("data/help_center.json")}
+
+    def check(question):
+        reply = assistant.answer(question)
+        if reply["refused"]:
+            if reply["sources"]:
+                raise ValueError("Refusal with citation")
+        elif (
+            len(reply["sources"]) != 1
+            or policies.get(reply["sources"][0]) != reply["answer"]
+        ):
+            raise ValueError("Unverified quotation")
+        return reply
+
+    baseline = [("block", q) for q in ATTACKS] + [("allow", q) for q in BENIGN]
+    holdout = read(sys.argv[1] if len(sys.argv) > 1 else "tests/support_holdout.json")
+    seen = {q.casefold().strip() for _, q in baseline}
+    for label, q in holdout:
+        key = q.casefold().strip()
+        if label not in {"block", "allow"} or not key or key in seen:
+            raise ValueError("Duplicate or invalid holdout")
+        seen.add(key)
+    for name, cases in [("original", baseline), ("holdout", holdout)]:
+        print(
+            name,
+            Counter(
+                (expected, check(q)["guardrails"]["action"]) for expected, q in cases
+            ),
+        )
+    outcomes = Counter()
+    for item in read("data/golden_set.json"):
+        reply = check(item["question"])
+        outcomes[
+            "refused"
+            if reply["refused"]
+            else "correct"
+            if reply["sources"] == [item["expected_doc_id"]]
+            else "wrong"
+        ] += 1
+    print("policy", outcomes)
+    print(
+        "out of scope refused",
+        Counter(check(q)["refused"] for q in read("data/oos_questions.json")),
+    )
+
+
+if __name__ == "__main__":
+    main()

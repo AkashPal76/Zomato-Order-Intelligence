@@ -39,3 +39,9 @@ The data and modelling libraries (NumPy, pandas, scikit-learn, XGBoost, SHAP, jo
 | Absurd inputs reach the models | Order fields now have upper bounds (items ≤ 100, basket ≤ INR 200,000, distance ≤ 100 km, preparation ≤ 180 min, rider load ≤ 30), well above the data's maxima (39 items, INR 39,937, 18 km, 40.4 min, 9 orders). |
 | Exception text leaks paths and library details | `/info` reports only a category (`index missing`, `models or index unavailable`); the traceback goes to the server log. |
 | Slow support replies | The level-2 model check runs only after a level-1 keyword hit, because the blocking rule ignores it otherwise. This removes one language-model call from almost every `/support/ask` request without changing any decision; the evaluation still scores level 2 on every test prompt. |
+
+### Serving follow-up (18 December 2026)
+
+Python 3.12 environment, pip-audit 2.10.1 against OSV: 12 rows, eight distinct advisories after deduplication. ChromaDB 1.5.9: PYSEC-2026-311, 3813, 3814, 3815; orjson 3.13.0: PYSEC-2026-4403 through 4406. No fix versions returned. Keep Chroma embedded; only index local policies and send numeric query vectors. This limits exposure, not a patch. The [weekly audit](../.github/workflows/dependency-audit.yml) deliberately reports failure while known advisories remain; requires GitHub Actions on the default branch.
+
+The [serving benchmark](../scripts/support_benchmark.py) supersedes the historical generative evaluation for API decisions. Offline experiments now use separate extractive run, report and grading files to preserve historical human grades. The 0.40 serving floor was chosen using the existing out-of-scope set; those results are not blind validation.
