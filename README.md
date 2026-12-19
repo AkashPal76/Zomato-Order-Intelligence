@@ -1,4 +1,4 @@
-# Zomato Order Intelligence 
+# Zomato Order Intelligence
 
 How long will delivery take? Which orders warrant a confirmation call? What can support promise when something goes wrong? This project studies those decisions with synthetic orders, customer profiles, ratings and policy documents. It uses no real Zomato data or policies.
 
@@ -345,7 +345,7 @@ The [drift simulation](mlops/drift.py) adds 4 km and raises heavy rain to 25%. D
 
 ### Container
 
-Build with `docker build -t zoi .`, then run `docker run --rm -p 8000:8000 zoi`. Check `GET /health` for `{"status":"ok"}`. Docker was unavailable on the verification machine, so the recorded health check used local Uvicorn. The [image](Dockerfile) installs CPU PyTorch, runs as a non-root user and excludes local indexes and model caches. With `HF_HUB_OFFLINE=1` and no support index, `/support/ask` refuses policy requests rather than guessing. With Docker installed, `python -m scripts.partE_docker_check` builds the image and checks the running container.
+Build with `docker build -t zoi .`, then run `docker run --rm -p 8000:8000 zoi`. Check `GET /health` for `{"status":"ok"}`; the image also declares a `HEALTHCHECK`, so `docker ps` shows `healthy` once the API answers. The [image](Dockerfile) starts from a digest-pinned `python:3.12-slim`, installs every package from the hash-locked [requirements.lock](requirements.lock) with `pip --require-hashes --no-deps`, runs as a non-root user and excludes local indexes and model caches. Uvicorn runs with the server header off, at most 64 concurrent connections and a 5 s keep-alive. After changing `requirements.txt`, regenerate the lock with `uv pip compile requirements.txt --python-version 3.12 --python-platform x86_64-manylinux_2_28 --generate-hashes --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match --override overrides.txt --no-header --emit-index-url -o requirements.lock`, where `overrides.txt` contains `torch==2.15.0+cpu`. With `HF_HUB_OFFLINE=1` and no support index, `/support/ask` refuses policy requests rather than guessing. With Docker installed, `python -m scripts.partE_docker_check` builds the image and checks the running container.
 
 ## Data dictionary
 

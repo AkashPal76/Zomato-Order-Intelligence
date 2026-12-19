@@ -141,7 +141,7 @@ Judge means {'accuracy': 3.062, 'groundedness': 3.438, 'relevance': 3.312, 'tone
 
 ## Container
 
-The Docker CLI is not installed on this machine, so the image build and run were not executed; the [Dockerfile](../Dockerfile) is to be graded by reading it. The same API was served with Uvicorn instead (health check below). Inside the image `HF_HUB_OFFLINE=1` is set and neither the Chroma store nor the model cache is copied, so `/support/ask` returns the refusal string with `refused: true`. With Docker available, `python -m scripts.partE_docker_check` builds the image, waits for `/health`, confirms the CPU-only PyTorch build and lists the POST routes.
+The image was built and run with Docker Desktop; see the [Docker verification report](docker_verification.md) for endpoint status codes and offline-versus-HTTP prediction parity inside the container. The records below were produced with local Uvicorn. Inside the image `HF_HUB_OFFLINE=1` is set and neither the Chroma store nor the model cache is copied, so `/support/ask` returns the refusal string with `refused: true`. With Docker available, `python -m scripts.partE_docker_check` builds the image, waits for `/health`, confirms the CPU-only PyTorch build and lists the POST routes.
 
 ## Part E verification
 

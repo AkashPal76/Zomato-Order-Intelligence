@@ -45,3 +45,15 @@ The data and modelling libraries (NumPy, pandas, scikit-learn, XGBoost, SHAP, jo
 Python 3.12 environment, pip-audit 2.10.1 against OSV: 12 rows, eight distinct advisories after deduplication. ChromaDB 1.5.9: PYSEC-2026-311, 3813, 3814, 3815; orjson 3.13.0: PYSEC-2026-4403 through 4406. No fix versions returned. Keep Chroma embedded; only index local policies and send numeric query vectors. This limits exposure, not a patch. The [weekly audit](../.github/workflows/dependency-audit.yml) deliberately reports failure while known advisories remain; requires GitHub Actions on the default branch.
 
 The [serving benchmark](../scripts/support_benchmark.py) supersedes the historical generative evaluation for API decisions. Offline experiments now use separate extractive run, report and grading files to preserve historical human grades. The 0.40 serving floor was chosen using the existing out-of-scope set; those results are not blind validation.
+
+### Production hardening (19 December 2026)
+
+| Risk | Change |
+| --- | --- |
+| Large or streamed bodies exhaust memory; the old limit read Starlette's private `request._body` | A pure-ASGI middleware checks the declared `Content-Length` and counts streamed bytes, rejecting POST bodies over 16 KiB with 413 before any handler runs. `tests/api_checks.py` sends a chunked 17,000-byte body with no length header. |
+| Browsers or proxies cache or sniff API responses | Every response carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. |
+| `python -O` strips `assert`-based checks on embeddings | Shape and unit-norm checks in `app/support.py` raise `ValueError`. Asserts stay only in offline scripts and in the cleaning checks the brief requires. |
+| A compromised mirror or a moved tag changes what the image installs | `requirements.lock` pins all 113 packages with SHA-256 hashes for Linux x86-64 and Python 3.12; the image installs it with `--require-hashes --no-deps`, and the base image is pinned by digest. XGBoost's Linux wheel pulls `nvidia-nccl-cu12` (about 200 MB, unused on CPU); `xgboost-cpu` would avoid it but has no macOS wheel, so the shared requirements keep `xgboost`. |
+| Slow clients hold connections; the server banner advertises versions | Uvicorn runs with `--no-server-header --limit-concurrency 64 --timeout-keep-alive 5 --timeout-graceful-shutdown 20`, and the image declares a `HEALTHCHECK` on `/health`. |
+| A moved action tag runs different code in CI | The audit workflow pins `actions/checkout` and `actions/setup-python` to commit SHAs, does not persist the checkout token and audits the locked set. |
+| `--report-only` on a fresh clone crashed with a missing-file traceback | `scripts/partD_evaluate.py` exits with a message naming the historical run, grading and report files. |
