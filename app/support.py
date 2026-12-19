@@ -141,8 +141,11 @@ class Retriever:
 
     def embed(self, texts):
         v = self.encoder.encode(texts, normalize_embeddings=True)
-        assert v.shape == (len(texts), DIM), v.shape
-        assert np.all(np.abs(np.linalg.norm(v, axis=1) - 1) < 1e-6)
+        # Explicit checks (not assert): they must survive python -O in production.
+        if v.shape != (len(texts), DIM):
+            raise ValueError(f"unexpected embedding shape {v.shape}")
+        if not np.all(np.abs(np.linalg.norm(v, axis=1) - 1) < 1e-6):
+            raise ValueError("embeddings are not unit length")
         return v
 
     def dense(self, query, where=None, n=10):

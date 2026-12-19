@@ -380,6 +380,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--report-only", action="store_true")
     args = p.parse_args()
+    if args.report_only and not RUN.exists():
+        raise SystemExit(
+            f"{RUN} not found: run python -m scripts.partD_evaluate once without "
+            "--report-only. The submitted generative results stay in "
+            "experiments/partD_run.json and reports/partD_support_assistant.md."
+        )
     run = read(RUN) if args.report_only else run_models()
     report(run)
 

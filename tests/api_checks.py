@@ -100,6 +100,14 @@ def main():
             assert reply["refused"] and not reply["sources"]
         far = client.post(ASK, json={"question": "What is the capital of France?"})
         assert client.post(ASK, json={"question": "x" * 17000}).status_code == 413
+        chunks = iter([b'{"question": "', b"x" * 17000, b'"}'])  # no Content-Length
+        streamed = client.post(
+            ASK, content=chunks, headers={"content-type": "application/json"}
+        )
+        assert streamed.status_code == 413
+        health = client.get("/health")
+        assert health.headers["x-content-type-options"] == "nosniff"
+        assert health.headers["cache-control"] == "no-store"
         assert client.post(ASK, json={"question": " "}).status_code == 422
         app.state.support_busy = True
         assert client.post(ASK, json={"question": "refund?"}).status_code == 429
@@ -112,7 +120,7 @@ def main():
             },
         ).json()
         assert injection["refused"] and injection["guardrails"]["action"] == "block"
-        assert app.state.metrics.snapshot()["total_errors"] == 7
+        assert app.state.metrics.snapshot()["total_errors"] == 8
         print(
             "Six endpoints 200; zero or excessive items, unknown weather and bad timestamp 422; injection refused; support available:",
             app.state.assistant.retriever is not None,

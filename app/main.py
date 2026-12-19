@@ -86,7 +86,70 @@ async def lifespan(app):
     yield
 
 
+MAX_BODY = 16_384  # bytes; real orders and questions are well under 2 KB
+SECURITY_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"cache-control", b"no-store"),
+    (b"referrer-policy", b"no-referrer"),
+    (b"x-frame-options", b"DENY"),
+]
+
+
+class Hardening:
+    """Pure ASGI middleware: cap POST bodies and add security headers.
+
+    The body is read through the public ``receive`` channel, checked against
+    MAX_BODY (declared Content-Length and streamed bytes), then replayed to the
+    app, so nothing depends on Starlette's private request attributes.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send_secure(message):
+            if message["type"] == "http.response.start":
+                message["headers"] = list(message.get("headers", [])) + SECURITY_HEADERS
+            await send(message)
+
+        if scope["method"] != "POST":
+            return await self.app(scope, receive, send_secure)
+        declared = dict(scope["headers"]).get(b"content-length", b"0")
+        if not declared.isdigit() or int(declared) > MAX_BODY:
+            return await self.reject(send_secure)
+        body, more = b"", True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_BODY:
+                return await self.reject(send_secure)
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send_secure)
+
+    @staticmethod
+    async def reject(send):
+        await JSONResponse({"detail": "Request too large"}, 413)(
+            {"type": "http"}, None, send
+        )
+
+
 app = FastAPI(title="Order Intelligence", lifespan=lifespan)
+# Added before the monitor so the monitor (outermost) still records 413 responses.
+app.add_middleware(Hardening)
 
 
 @app.exception_handler(RequestValidationError)
@@ -102,17 +165,6 @@ async def monitor(request: Request, call_next):
     start = time.perf_counter()
     status = 500
     try:
-        if endpoint == ASK:
-            size = 0
-            chunks = []
-            async for chunk in request.stream():
-                size += len(chunk)
-                if size > 16384:
-                    status = 413
-                    return JSONResponse({"detail": "Request too large"}, status)
-                chunks.append(chunk)
-            # Replay bounded bytes to FastAPI after checking streamed bodies too.
-            request._body = b"".join(chunks)
         response = await call_next(request)
         status = response.status_code
         return response
