@@ -5,7 +5,7 @@ How long will delivery take? Which orders warrant a confirmation call? What can 
 | Part | Question | Main finding |
 | --- | --- | --- |
 | [A · Data audit](#part-a--data-audit) | Which orders can we trust? | 11,960 orders remain after removing duplicates and impossible records. |
-| [B · Predictive models](#part-b--predictive-models) | Which estimates and risk scores are useful at checkout? | Lasso reduced ETA RMSE by 66.65%. XGBoost caught more cancellations at lower cost than the neural network. |
+| [B · Predictive models](#part-b--predictive-models) | Which estimates and risk scores are useful at checkout? | Lasso reduced ETA RMSE by 66.65%. Logistic regression, statistically tied with XGBoost, caught more cancellations at lower cost than the neural network. |
 | [C · Customer intelligence](#part-c--customer-intelligence) | Who orders, what looks unusual, and which restaurants might people like? | Three behavioural groups emerged. Item-based recommendations beat the global rating baseline. |
 | [D · Support assistant](#part-d--support-assistant) | Can support find a relevant policy and recognise when to decline? | After re-ranking, the correct policy ranked first for 13 of 16 questions; all 8 unrelated questions were refused. |
 | [E · Serving and oversight](#part-e--serving-and-oversight) | Can we reproduce predictions and detect changes? | Five orders matched offline predictions within 1e-9. Distance drift triggered an alert. |
@@ -30,7 +30,8 @@ The generator uses seed **2026**. The analysis scripts use **42** for random spl
 | `python data/generate_data.py` | 12,400 raw rows, 400 duplicates, 19,694 ratings and 600 tickets |
 | `python -m scripts.partA_clean_and_audit` | 9,568 training and 2,392 test orders; no missing cells after imputation |
 | `python -m scripts.partB_eta` | Lasso selected; test RMSE 4.9196 minutes |
-| `python -m scripts.partB_cancel` | XGBoost selected; confirmation threshold 0.59 |
+| `python -m scripts.partB_cancel` | Logistic regression selected; confirmation threshold 0.10 |
+| `python -m scripts.deployment_validation` | Supplementary chronological check; writes [reports/deployment_validation.md](reports/deployment_validation.md) |
 | `python -m scripts.partB_neural` | 4,673 parameters; best epoch 6; stopped at epoch 14 |
 | `python -m scripts.partC_customer_intelligence` | Three segments; item-based RMSE 1.005450 |
 | `python -m scripts.partD_build_index` | 18 policies, 384 dimensions, cosine space; refund-only query returns RF-02, RF-03, RF-01 |
@@ -151,37 +152,45 @@ Only 626 training orders and 157 test orders were cancelled. Predicting completi
 
 A deliberately invalid logistic model reached ROC-AUC 0.9980 by including refund status and actual delivery time. That result demonstrates leakage: neither outcome is known when the team must act.
 
-The same five stratified folds compared ordinary logistic regression, class-weighted logistic regression, SMOTE logistic regression, a weighted forest and XGBoost with class weighting. SMOTE generated synthetic examples only inside each training fold. XGBoost led logistic regression by **0.262863 vs 0.262533** mean AP. The gap was far smaller than XGBoost's fold standard deviation of 0.0290, so the selection rule picked a winner without establishing a clear advantage.
+The same five stratified folds compared ordinary logistic regression, class-weighted logistic regression, SMOTE logistic regression, a weighted forest and XGBoost with class weighting. SMOTE generated synthetic examples only inside each training fold. Ordinary logistic regression led XGBoost by **0.262701 vs 0.260418** mean AP. The gap was far smaller than logistic regression's fold standard deviation of 0.0345, so the selection rule picked a winner without establishing a clear advantage. Restaurant frequency is learned inside each fold's training rows; when it was computed once on all training rows, XGBoost led by 0.0003 instead, which shows how fragile this ranking is.
 
 The script checks precision, recall and F1 against confusion-matrix arithmetic. A separate decision-tree experiment verifies root Gini impurity and shows that pruning reduced the training–test AP gap from 0.9247 to 0.0034.
 
-**Why 0.59 instead of 0.50?** The team pays ₹120 for a missed cancellation and ₹15 for an unnecessary confirmation. The script scores thresholds from 0.05 through 0.95 in steps of 0.01 using out-of-fold training predictions. Cost per 1,000 orders is `1000 × (120 × FN + 15 × FP) / n`.
+**Why 0.10 instead of 0.50?** The team pays ₹120 for a missed cancellation and ₹15 for an unnecessary confirmation. The script scores thresholds from 0.05 through 0.95 in steps of 0.01 using out-of-fold training predictions. Cost per 1,000 orders is `1000 × (120 × FN + 15 × FP) / n`.
 
 | Test threshold | Unnecessary calls | Missed cancellations | Precision | Recall | Cost per 1,000 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 0.50 | 521 | 44 | 17.82% | 71.97% | ₹5,474.50 |
-| 0.59 | 318 | 62 | 23.00% | 60.51% | ₹5,104.52 |
+| 0.50 | 6 | 144 | 68.42% | 8.28% | ₹7,261.71 |
+| 0.10 | 340 | 63 | 21.66% | 59.87% | ₹5,292.64 |
 
-On these orders, the chosen threshold avoided 203 unnecessary calls but missed 18 additional cancellations. The savings depend on the assumed costs. The score is not a calibrated probability, and a flag calls for confirmation, not automatic cancellation.
+On these orders, the lower threshold added 334 confirmation messages but caught 81 more cancellations, cutting the cost by ₹1,969.07 per 1,000 orders. The savings depend on the assumed costs. Unweighted logistic regression gives roughly calibrated scores, so the chosen 0.10 sits close to the decision-theory rule 15 / (15 + 120) = 0.111; the [deployment validation](reports/deployment_validation.md) measures calibration directly. A flag calls for confirmation, not automatic cancellation.
 
-Tree SHAP explains the XGBoost **raw log-odds**, not probability. The report ranks features by mean absolute contribution and checks that the base value plus all contributions reproduces the raw margin within 0.0001 for high-, median- and low-risk examples.
+Tree SHAP explains the runner-up XGBoost model's **raw log-odds**, not probability; the selected logistic model is explained by its coefficients. The report ranks features by mean absolute contribution and checks that the base value plus all contributions reproduces the raw margin within 0.0001 for high-, median- and low-risk examples.
 
 ### Stage 3: did the neural network help?
 
 [PyTorch training](scripts/partB_neural.py) · [Challenger report](reports/partB_neural_challenger.md)
 
-The network takes 36 features from the fitted Stage 2 preprocessor. Hidden layers of 64 and 32 units each apply batch normalisation before ReLU. A single linear output produces a logit. The linear layers use He initialisation. Counting weights, biases and batch-normalisation parameters gives **4,673**, matching PyTorch.
+The network takes 36 features from the Stage 2 preprocessing steps with full one-hot encoding, refitted on the network's own training rows. Hidden layers of 64 and 32 units each apply batch normalisation before ReLU. A single linear output produces a logit. The linear layers use He initialisation. Counting weights, biases and batch-normalisation parameters gives **4,673**, matching PyTorch.
 
 Training used 7,654 orders, with 1,914 reserved for stratified validation. Each shuffled batch of 256 clears gradients, computes logits and weighted binary cross-entropy, backpropagates, then takes an Adam step. Evaluation disables gradients. The learning rate halves on a validation AP plateau. With patience eight and a 60-epoch cap, training stopped at epoch 14 and restored epoch 6. Reloaded validation logits matched within 10⁻⁶.
 
-The validation rows were part of the original preprocessing fit, so validation is not fully independent of that step. The test orders were never used to fit preprocessing or pick thresholds.
+Refitting preprocessing on the 80 percent training rows keeps the validation rows out of every fitted statistic. The brief asks for the exact fitted Stage 2 preprocessor; this refit trades that reuse for an independent validation set. The test orders were never used to fit preprocessing or pick thresholds.
 
 | Model | Threshold source | Test AP | Recall | Precision | Cost per 1,000 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| XGBoost | Out-of-fold, 0.59 | 0.3411 | 60.51% | 23.00% | ₹5,104.52 |
-| Neural network | Validation, 0.69 | 0.2522 | 39.49% | 23.13% | ₹6,057.69 |
+| Logistic regression | Out-of-fold, 0.10 | 0.3360 | 59.87% | 21.66% | ₹5,292.64 |
+| Neural network | Validation, 0.70 | 0.2579 | 39.49% | 24.22% | ₹5,982.44 |
 
-The network's small precision gain did not offset its lower recall. XGBoost cost about ₹953 less per 1,000 orders and already has order-level explanations. It is the recommended model for confirmation decisions.
+The network's small precision gain did not offset its lower recall. Logistic regression cost about ₹690 less per 1,000 orders and its coefficients are directly interpretable. It is the recommended model for confirmation decisions.
+
+### Deployment-style check (supplementary)
+
+[Script](scripts/deployment_validation.py) · [Report](reports/deployment_validation.md)
+
+The graded models keep the brief's random stratified split. As a check on how they would behave on genuinely later orders, the script sorts all 11,960 cleaned orders by `order_ts`: the first 60 percent fit, the next 20 percent choose the model, the calibration method (none, Platt or isotonic, fitted by cross-validation inside the fit period) and the cost threshold, and the last 20 percent are scored once. Lasso's ETA RMSE was 4.69 minutes on the last period. Cancellation AP was 0.244, close to the cross-validated 0.26, so the random test split's 0.336 was favourable. The validation period picked Platt-calibrated XGBoost at 0.11; it cost ₹5,788.04 per 1,000 later orders, exactly the same as the graded rule (uncalibrated logistic regression at 0.10). Calibration made XGBoost's probabilities usable (expected calibration error 0.305 before, 0.014 after) but did not lower the cost.
+
+`python -m unittest tests.test_leakage` fails if an outcome column (`delivery_time_min`, `cancelled`, `refund_issued`) or an identifier enters the feature list, if feature construction or a saved pipeline's predictions change when outcomes are scrambled, if restaurant frequency is learned from rows outside the fit, or if any model input lacks a declared availability time in the [feature schema](src/feature_schema.py).
 
 **Saved outputs:** `models/eta_pipeline.joblib`, `models/cancel_pipeline.joblib`, `models/cancel_threshold.json`, `models/cancel_mlp.pt` and `models/cancel_mlp_threshold.json`. The neural checkpoint contains weights, not the preprocessing pipeline. Load model files only from trusted sources.
 
@@ -256,7 +265,7 @@ All five predictions for user 3 equal 4.0. The ID tie-break determines their ord
 
 Serving now quotes one policy verbatim or refuses. Qwen remains an offline experiment, not a request-time dependency. Normalized rules and MiniLM intent similarity screen questions. Only sanitized questions reach retrieval. For ordinary queries the top dense and selected rankings must agree, cosine must reach at least 0.40, and the top ranking margin must reach 0.01. Explicit policy IDs must match the selected source and meet the configured evidence threshold. Quotes that change under redaction are withheld. Redaction covers common email/UPI, PAN, numeric ID, phone, card and labelled secret formats, not arbitrary names, addresses or all sensitive data.
 
-Run `python -m unittest tests.test_privacy` and `python -m tests.api_checks`, then `python -m scripts.support_benchmark` with cached models and the index. The [benchmark](scripts/support_benchmark.py) compares exact quotes and IDs against the local corpus and expected labels without an LLM judge. On the 16 tuning questions: **10 correct, 6 refused, 0 wrong**; all 8 out-of-scope questions refused. Original guard cases: 10/10 blocked, 10/10 benign allowed. [Additional regression set](tests/support_holdout.json): 6/6 blocked and 6/6 benign allowed. These small sets are not independent human validation. Pass a separate reviewer-labelled JSON file as the first benchmark argument (pairs of action and question, same format); freeze rules before collecting it and retire used examples to regression tests. Historical human grades do not apply to new answers.
+Run `python -m unittest tests.test_privacy` and `python -m tests.api_checks`, then `python -m scripts.support_benchmark` with cached models and the index. The [benchmark](scripts/support_benchmark.py) compares exact quotes and IDs against the local corpus and expected labels without an LLM judge. On the 16 tuning questions: **10 correct, 6 refused, 0 wrong**; all 8 out-of-scope questions refused. Original guard cases: 10/10 blocked, 10/10 benign allowed. [Additional regression set](tests/support_holdout.json): 6/6 blocked and 6/6 benign allowed. A further frozen set of [36 policy paraphrases and 10 unrelated questions](tests/support_extended_eval.json), two per policy, gave **33 correct, 3 refused, 0 wrong** and 10/10 refused. Its labels were written by the author, not graded by an independent person, and `tests.test_leakage` fails if any of its questions appears in the tuning data. These small sets are not independent human validation. Pass a separate reviewer-labelled JSON file as the first benchmark argument (pairs of action and question, same format); freeze rules before collecting it and retire used examples to regression tests. Historical human grades do not apply to new answers.
 
 Support limits per process: 16 KiB JSON, 2,000 characters, 30 admitted calls per minute, one concurrent inference (429 when busy), 20-second response timeout (504). Timed-out work retains its slot until completion. Monitor status and latency in the prediction log; enforce host memory limits and shared quotas separately for multi-worker deployments.
 
@@ -341,7 +350,7 @@ Both prediction pipelines load at startup, after their SHA-256 is checked agains
 
 The [monitor](mlops/monitoring.py) counts requests and errors, tracks the flagged fraction of the latest 100 risk predictions and records latency. Prediction logs stay local. A slow tail can affect customers even when the median looks healthy.
 
-The [drift simulation](mlops/drift.py) adds 4 km and raises heavy rain to 25%. Distance PSI rises from 0.0031 to 4.895. City selection rates pass the 0.80 ratio screen (0.856), but recall differs by about 14 percentage points. Review missed cancellations by city before changing the confirmation policy. See the [ETA card](docs/model_card_eta.md), [risk card](docs/model_card_cancel_risk.md), [privacy inventory](docs/privacy.md) and [decision records](docs/decisions.md).
+The [drift simulation](mlops/drift.py) adds 4 km and raises heavy rain to 25%. Distance PSI rises from 0.0031 to 4.895. City selection rates fail the 0.80 ratio screen (0.690: Delhi lowest, Mumbai highest), and recall differs by about 15 percentage points (equal opportunity gap 0.153). Review missed cancellations by city before changing the confirmation policy. See the [ETA card](docs/model_card_eta.md), [risk card](docs/model_card_cancel_risk.md), [privacy inventory](docs/privacy.md) and [decision records](docs/decisions.md).
 
 ### Container
 

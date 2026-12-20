@@ -24,7 +24,7 @@ torch==2.15.0: No known vulnerabilities found
 
 ## Reproduction run, Parts A to E
 
-Every command below was run in order from the repository root and exited 0. Afterwards `git status` showed no change to any generated data file, the experiment log, the ETA and risk pipelines (identical bytes and SHA-256) or the Part A, B, C and E reports. The neural checkpoint was retrained under PyTorch 2.15 in the preceding commit; its test average precision moved from 0.252145 to 0.252158.
+Every command below was run in order from the repository root on 20 December 2026 and exited 0, after restaurant frequency moved inside the fitted pipeline (`src.features.RestaurantFeatures`), so each cross-validation fold now learns it from its own training rows. Generated data and the Part A and C reports were byte-identical to the previous run. The Part B models, experiment log and Part B and E reports changed; cross-validation now selects logistic regression for cancellation risk (see the [decision record](decisions.md)).
 
 ~~~text
 python data/generate_data.py
@@ -43,27 +43,27 @@ Ridge search complete
 Lasso search complete
 ElasticNet search complete
 XGBoost search complete
-FINAL Lasso: baseline RMSE=14.749624; test RMSE=4.919567; reduction=66.65%; runs=62; bytes=3492
+FINAL Lasso: baseline RMSE=14.749624; test RMSE=4.919567; reduction=66.65%; runs=62; bytes=3298
 exit 0
 python -m scripts.partB_cancel
-Logistic {'precision': 0.505207336523126, 'recall': 0.049485714285714286, 'F1': 0.08960223632478906, 'PR_AUC': 0.26253327923321707, 'ROC_AUC': 0.7797214331734504, 'model': 'Logistic', 'PR_std': np.float64(0.0343966280316305)}
-Weighted logistic {'precision': 0.15252632568705654, 'recall': 0.6821587301587302, 'F1': 0.2492200711049001, 'PR_AUC': 0.24955859125826615, 'ROC_AUC': 0.7772494927623007, 'model': 'Weighted logistic', 'PR_std': np.float64(0.029324121042148904)}
-SMOTE logistic {'precision': 0.1556312200836425, 'recall': 0.6918095238095239, 'F1': 0.2540300298526438, 'PR_AUC': 0.25032311947286334, 'ROC_AUC': 0.7753769946182445, 'model': 'SMOTE logistic', 'PR_std': np.float64(0.02910566416227201)}
-Random forest {'precision': 0.23641055658586457, 'recall': 0.39945396825396823, 'F1': 0.29653067862027366, 'PR_AUC': 0.23627943400080942, 'ROC_AUC': 0.76569038740728, 'model': 'Random forest', 'PR_std': np.float64(0.02986926849291527)}
-XGBoost {'precision': 0.16145413048702084, 'recall': 0.6597460317460317, 'F1': 0.2591699564009558, 'PR_AUC': 0.26286266186472346, 'ROC_AUC': 0.7811284934611689, 'model': 'XGBoost', 'PR_std': np.float64(0.02904782190547254)}
+Logistic {'precision': 0.5095002658160553, 'recall': 0.05108571428571429, 'F1': 0.09243119194474322, 'PR_AUC': 0.2627009770603564, 'ROC_AUC': 0.7797439369755027, 'model': 'Logistic', 'PR_std': np.float64(0.03448360126575648)}
+Weighted logistic {'precision': 0.15317155832077423, 'recall': 0.6805587301587301, 'F1': 0.2499739899353922, 'PR_AUC': 0.24998307938877495, 'ROC_AUC': 0.7772745470869022, 'model': 'Weighted logistic', 'PR_std': np.float64(0.02982970240601484)}
+SMOTE logistic {'precision': 0.15733424229912818, 'recall': 0.6965587301587302, 'F1': 0.25662854836904736, 'PR_AUC': 0.2495660769337867, 'ROC_AUC': 0.7753254506463264, 'model': 'SMOTE logistic', 'PR_std': np.float64(0.02989960578035752)}
+Random forest {'precision': 0.2272044020838035, 'recall': 0.3914412698412698, 'F1': 0.28678126886580474, 'PR_AUC': 0.23489901541620192, 'ROC_AUC': 0.7642551517149782, 'model': 'Random forest', 'PR_std': np.float64(0.02309593030125561)}
+XGBoost {'precision': 0.16055888444474878, 'recall': 0.6533333333333333, 'F1': 0.2575478610344193, 'PR_AUC': 0.26041780107154755, 'ROC_AUC': 0.7790155662236716, 'model': 'XGBoost', 'PR_std': np.float64(0.02525113089128725)}
 Manual metrics, Gini, SHAP and reload assertions passed.
- threshold  precision   recall       F1  PR_AUC  ROC_AUC   TN  FP  FN  TP        cost
-      0.59   0.230024 0.605096 0.333333 0.34107 0.804732 1917 318  62  95 5104.515050
-      0.50   0.178233 0.719745 0.285714 0.34107 0.804732 1714 521  44 113 5474.498328
-FINAL XGBoost 0.59 25212
+ threshold  precision   recall       F1   PR_AUC  ROC_AUC   TN  FP  FN  TP        cost
+       0.1   0.216590 0.598726 0.318105 0.335988 0.806116 1895 340  63  94 5292.642140
+       0.5   0.684211 0.082803 0.147727 0.335988 0.806116 2229   6 144  13 7261.705686
+FINAL Logistic 0.1 3376
 exit 0
 python -m scripts.partB_neural
 Parameter counts: 4673 4673
 Best epoch 6; stopped 14; reload delta 0.0; bytes 25269
-  model  threshold   PR_AUC   recall  precision  cost_INR_per_1000  FP  FN
-XGBoost       0.59 0.341070 0.605096   0.230024        5104.515050 318  62
-    MLP       0.69 0.252158 0.394904   0.231343        6057.692308 206  95
-Recommendation: XGBoost
+   model  threshold   PR_AUC   recall  precision  cost_INR_per_1000  FP  FN
+Logistic        0.1 0.335988 0.598726   0.216590        5292.642140 340  63
+     MLP        0.7 0.257895 0.394904   0.242188        5982.441472 194  95
+Recommendation: Logistic
 exit 0
 python -m scripts.partC_customer_intelligence
 |        K |        WCSS |     Dunn |
@@ -116,15 +116,15 @@ Longest policy 130 characters; longest indexed string 142; chunks at size 300: 1
 Refund-only query (category RF): [('ZPOL-RF-02', 0.6344), ('ZPOL-RF-03', 0.6119), ('ZPOL-RF-01', 0.5292)]
 exit 0
 python -m scripts.partE_review
-RMSE 4.9196 minutes, MAE 3.5356 minutes, R² 0.8887. At threshold 0.59: average precision 0.34107, precision 0.2300, recall 0.6051, cost INR 5104.52 per 1,000 orders. Demographic parity gap 0.0257; equal opportunity gap 0.1400; selection ratio 0.8564 (not flagged against 0.80).
+RMSE 4.9196 minutes, MAE 3.5356 minutes, R² 0.8887. At threshold 0.1: average precision 0.33599, precision 0.2166, recall 0.5987, cost INR 5292.64 per 1,000 orders. Demographic parity gap 0.0679; equal opportunity gap 0.1531; selection ratio 0.6899 (flagged against 0.80).
 Distance PSI 0.0030851763832063805 4.894525197166615
-         Score               Action  Orders  Orders/1000    INR/1000
-        < 0.59            No action    1979   827.341137 3110.367893
-0.59 to < 0.78 Confirmation message     312   130.434783 1630.434783
-       >= 0.78   Human support call     101    42.224080  363.712375
-cancel_mlp.pt 25269 b53c371defd6cbfd8c7bdd63de981e178a8e0bb45c5b9ed28f792176a8f60529
-cancel_pipeline.joblib 25212 9f6d0289c058ed81572a435517b88ffe0293609ef8ad94e32fec4ddaabdf5686
-eta_pipeline.joblib 3492 8a1e632b185c98d59376f49d635e5388ddbb1718f470f7007dd23bdff722f956
+        Score               Action  Orders  Orders/1000    INR/1000
+        < 0.1            No action    1958   818.561873 3160.535117
+0.1 to < 0.24 Confirmation message     316   132.107023 1674.331104
+      >= 0.24   Human support call     118    49.331104  457.775920
+cancel_mlp.pt 25269 8a6edcebd10ab576b4157281c47d519f905f1ace691d644f05215ab184bd64d4
+cancel_pipeline.joblib 3376 d5bbb85e1f95c3236f6c227f68685578c5edf2026494a982923e69c84551d7c8
+eta_pipeline.joblib 3298 6f2a8757594244d19418ee8f73481df669e8e1031e89d7e277b559ce3bf195a4
 exit 0
 ~~~
 
@@ -158,7 +158,7 @@ exit 0
 ~~~text
 python -m mlops.pipeline_gates
 ETA RMSE 4.919567, baseline 14.749624
-AP 0.341070, minimum 0.131271
+AP 0.335988, minimum 0.131271
 DATA PASS
 MODEL PASS
 OUTPUT PASS
@@ -168,49 +168,42 @@ exit 0
 ~~~text
 python -m mlops.pipeline_gates --fail-demo
 ETA RMSE 4.919567, baseline 14.749624
-AP 0.341070, minimum 0.131271
+AP 0.335988, minimum 0.131271
 DATA FAIL eta constant feature: items, eta constant transformed feature, cancel constant feature: items, cancel constant transformed feature
 MODEL PASS
 OUTPUT PASS
 exit 1
 ~~~
 
-Docker CLI unavailable; image build and run not executed. Local Uvicorn fallback:
-
-~~~text
-python -m uvicorn app.main:app --host 127.0.0.1 --port 65179
-GET /health 200 {"status":"ok"}
-~~~
-
 200 sequential TestClient requests (100 per prediction route), middleware latency in milliseconds. P99 exposes waits experienced by the slowest customers that an average conceals.
 
 | P50 | P95 | P99 |
 | ---: | ---: | ---: |
-| 41.210 | 44.786 | 46.524 |
+| 6.592 | 7.464 | 12.194 |
 
-Errors: 0; last 100 cancellation flags: 21.0%.
+Errors: 0; last 100 cancellation flags: 22.0%.
 
 First 20 records:
 
 ~~~jsonl
-{"timestamp": "2026-12-17T18:30:37.396598+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 89.58987539325528, "confidence": null, "latency_ms": 64.0611, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.465773+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2539882957935333}, "confidence": 0.7460117042064667, "latency_ms": 56.8741, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.511604+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 63.78377525591992, "confidence": null, "latency_ms": 40.7626, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.568200+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.32562294602394104}, "confidence": 0.674377053976059, "latency_ms": 45.3943, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.616615+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 39.683895056440214, "confidence": null, "latency_ms": 41.9582, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.671528+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.342669278383255}, "confidence": 0.657330721616745, "latency_ms": 43.6658, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.722011+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 68.31351451819545, "confidence": null, "latency_ms": 40.8945, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.776061+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.577309250831604}, "confidence": 0.422690749168396, "latency_ms": 43.0841, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.819994+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 65.49583748050134, "confidence": null, "latency_ms": 39.1108, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.876804+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.5603480935096741}, "confidence": 0.4396519064903259, "latency_ms": 45.9289, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.936522+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 51.147812176943006, "confidence": null, "latency_ms": 46.4193, "status": 200}
-{"timestamp": "2026-12-17T18:30:37.991270+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.17585304379463196}, "confidence": 0.824146956205368, "latency_ms": 45.5214, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.046080+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 42.45579939531409, "confidence": null, "latency_ms": 41.7848, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.098267+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 1, "score": 0.6103050112724304}, "confidence": 0.6103050112724304, "latency_ms": 43.4218, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.146465+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 63.6259952807866, "confidence": null, "latency_ms": 39.7798, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.199194+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2054004818201065}, "confidence": 0.7945995181798935, "latency_ms": 43.2056, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.248273+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 52.139306919016526, "confidence": null, "latency_ms": 39.6051, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.296735+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.48940309882164}, "confidence": 0.51059690117836, "latency_ms": 41.5663, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.348033+00:00", "endpoint": "/predict/eta", "model_version": "8a1e632b185c", "prediction": 46.239442502446714, "confidence": null, "latency_ms": 40.7193, "status": 200}
-{"timestamp": "2026-12-17T18:30:38.401130+00:00", "endpoint": "/predict/cancel-risk", "model_version": "48309a76b1d5", "prediction": {"flag": 0, "score": 0.2866657078266144}, "confidence": 0.7133342921733856, "latency_ms": 41.7288, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.540242+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 89.58987539325528, "confidence": null, "latency_ms": 10.219, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.542793+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.020990925224531144}, "confidence": 0.9790090747754688, "latency_ms": 6.6724, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.560037+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 63.78377525591992, "confidence": null, "latency_ms": 7.1106, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.568824+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.05177424142968217}, "confidence": 0.9482257585703179, "latency_ms": 6.4545, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.576501+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 39.683895056440214, "confidence": null, "latency_ms": 6.046, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.584907+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.07115760508749772}, "confidence": 0.9288423949125023, "latency_ms": 6.7294, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.592823+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 68.31351451819545, "confidence": null, "latency_ms": 6.6961, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.602478+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 1, "score": 0.21638012830700587}, "confidence": 0.21638012830700587, "latency_ms": 6.402, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.612561+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 65.49583748050134, "confidence": null, "latency_ms": 6.9908, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.620572+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.07399262921730372}, "confidence": 0.9260073707826962, "latency_ms": 6.4191, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.628702+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 51.147812176943006, "confidence": null, "latency_ms": 6.4016, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.637036+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.013229227412641166}, "confidence": 0.9867707725873588, "latency_ms": 6.3806, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.644691+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 42.45579939531409, "confidence": null, "latency_ms": 6.1516, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.653209+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 1, "score": 0.1091945258551088}, "confidence": 0.1091945258551088, "latency_ms": 6.3737, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.661329+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 63.6259952807866, "confidence": null, "latency_ms": 6.523, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.670488+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.016321966749132572}, "confidence": 0.9836780332508674, "latency_ms": 7.5719, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.678715+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 52.139306919016526, "confidence": null, "latency_ms": 6.4003, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.688525+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.040827140328706955}, "confidence": 0.9591728596712931, "latency_ms": 7.5332, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.692569+00:00", "endpoint": "/predict/eta", "model_version": "6f2a87575942", "prediction": 46.239442502446714, "confidence": null, "latency_ms": 6.2794, "status": 200}
+{"timestamp": "2026-12-20T07:38:00.704712+00:00", "endpoint": "/predict/cancel-risk", "model_version": "168411543f0e", "prediction": {"flag": 0, "score": 0.02701394749140752}, "confidence": 0.9729860525085925, "latency_ms": 6.222, "status": 200}
 ~~~

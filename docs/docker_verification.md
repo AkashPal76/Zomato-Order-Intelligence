@@ -1,8 +1,8 @@
 # Docker execution verification
 
-- Tested at 2026-12-19T17:56:49.950002+00:00 UTC
-- Local commit 915bb81; seven model/config/data files matched the running image.
-- Container image ID `sha256:532d5eb9d0a48784a21f9bfd6574f3c0d8349ca71cfc006f3a0eaf6cc8dcc946`
+- Tested at 2026-12-20T07:43:50.874187+00:00 UTC
+- Local commit beeddee; seven model/config/data files matched the running image.
+- Container image ID `sha256:fc158a831c8b0bde585611a881c0599d3e6952884a5f5fbe161f021fd79ffb36`
 - CPU-only PyTorch `2.15.0+cpu` (CUDA unavailable).
 - Six API endpoints returned HTTP 200.
 - Four malformed order requests returned HTTP 422.
@@ -13,11 +13,11 @@
 
 | Held-out order | Offline ETA | HTTP ETA | Offline risk | HTTP risk | Flag |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 49.820275723329 | 49.820275723329 | 0.177852392197 | 0.177852392197 | 0 |
-| 2 | 57.251518093666 | 57.251518093666 | 0.560453295708 | 0.560453295708 | 0 |
-| 3 | 58.854637330010 | 58.854637330010 | 0.228338837624 | 0.228338837624 | 0 |
-| 4 | 35.180337661045 | 35.180337661045 | 0.053997885436 | 0.053997885436 | 0 |
-| 5 | 58.422793113362 | 58.422793113362 | 0.864628076553 | 0.864628076553 | 1 |
+| 1 | 49.820275723329 | 49.820275723329 | 0.019117704566 | 0.019117704566 | 0 |
+| 2 | 57.251518093666 | 57.251518093666 | 0.204628134451 | 0.204628134451 | 1 |
+| 3 | 58.854637330010 | 58.854637330010 | 0.011209339411 | 0.011209339411 | 0 |
+| 4 | 35.180337661045 | 35.180337661045 | 0.007295383664 | 0.007295383664 | 0 |
+| 5 | 58.422793113362 | 58.422793113362 | 0.531602501112 | 0.531602501112 | 1 |
 
 Maximum ETA difference: 7.1054273576e-15.
 Maximum risk difference: 0.
