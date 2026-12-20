@@ -1,4 +1,4 @@
 {
-  "threshold": 0.7,
-  "input_features": 36
+  "threshold": 0.62,
+  "input_features": 31
 }

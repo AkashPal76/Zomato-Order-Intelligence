@@ -13,10 +13,10 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
 )
-from sklearn.model_selection import train_test_split
-from sklearn.base import clone
+from sklearn.model_selection import StratifiedKFold, train_test_split
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
+from xgboost import XGBClassifier
 
 from src.artifacts import load_pipeline, record
 from src.features import make_pipeline
@@ -43,6 +43,19 @@ def logits(model, x):
     with torch.no_grad():
         return model(x)
 
+def xgboost_reference(train, test):
+    """Stage 2 XGBoost configuration: OOF cost threshold, then a full refit."""
+    y=train.cancelled.to_numpy()
+    def build(labels):
+        return make_pipeline(XGBClassifier(n_estimators=100,max_depth=3,learning_rate=.05,scale_pos_weight=(labels==0).sum()/(labels==1).sum(),random_state=42,n_jobs=2),None)
+    oof=np.zeros(len(y))
+    for i,j in StratifiedKFold(5,shuffle=True,random_state=42).split(train,y):
+        oof[j]=build(y[i]).fit(train.iloc[i],y[i]).predict_proba(train.iloc[j])[:,1]
+    grid=np.arange(5,96)/100
+    costs=[metrics(y,oof,t)['cost_INR_per_1000'] for t in grid]
+    threshold=float(grid[int(np.argmin(costs))])
+    return threshold,build(y).fit(train,y).predict_proba(test)[:,1]
+
 def metrics(y, p, t):
     pred = p >= t
     tn, fp, fn, tp = confusion_matrix(y,pred,labels=[0,1]).ravel()
@@ -55,12 +68,8 @@ def main():
     tree=load_pipeline('models/cancel_pipeline.joblib')
     rule=json.loads(Path('models/cancel_threshold.json').read_text())
     a,b=train_test_split(train,test_size=.2,stratify=train.cancelled,random_state=42)
-    # Refit all preprocessing on the neural training split.  Reusing a
-    # preprocessor fitted on all Stage-2 rows would let validation-row
-    # medians, category levels, scaling statistics, and restaurant counts
-    # influence validation AP and threshold selection.
-    pre=make_pipeline(clone(tree[-1]), a.restaurant_id.value_counts().to_dict())[:-1]
-    pre.fit(a, a.cancelled)
+    # The brief requires the same fitted Stage 2 preprocessing (no refit).
+    pre=tree[:-1]
     x,v=dense(pre,a),dense(pre,b)
     y=torch.tensor(a.cancelled.to_numpy(),dtype=torch.float32)
     vy=b.cancelled.to_numpy()
@@ -99,14 +108,16 @@ def main():
     sweep=pd.DataFrame([metrics(vy,vp,t) for t in np.arange(5,96)/100]); threshold=float(sweep.loc[sweep.cost_INR_per_1000.idxmin(),'threshold'])
     # All choices fixed before test predictions.
     yp=test.cancelled.to_numpy(); npred=torch.sigmoid(logits(fresh,dense(pre,test))).numpy(); tp=tree.predict_proba(test)[:,1]
+    xgb_threshold,xp=xgboost_reference(train,test)
     table=pd.DataFrame([dict(model=rule['model'],**metrics(yp,tp,rule['threshold'])),dict(model='MLP',**metrics(yp,npred,threshold))])
+    reference=pd.DataFrame([dict(model='XGBoost (Stage 2 runner-up)',**metrics(yp,xp,xgb_threshold))])
     t,m=table.iloc[0],table.iloc[1]
     winner='MLP' if m.cost_INR_per_1000<t.cost_INR_per_1000 else rule['model']
     explained=('Its coefficients are directly interpretable' if 'ogistic' in rule['model'] else 'The tree has existing SHAP explanations')+', whereas the MLP lacks equivalent explanations.'
     recommendation=f'Prefer {winner} under the specified operating-cost objective. The MLP test average precision is {m.PR_AUC:.4f} versus {t.PR_AUC:.4f} for {rule["model"]}; costs are INR {m.cost_INR_per_1000:.2f} and {t.cost_INR_per_1000:.2f} per 1,000 orders respectively. {explained} A neural release would require explainability and prospective validation before replacing the existing service. This is a retrospective recommendation, not test-driven threshold tuning.'
     report=f'''# Part B Stage 3 — Neural challenger
 
-Same Part A split and the Stage 2 preprocessing steps (imputation, scaling, full one-hot encoding and restaurant frequency), refitted on this stage's 80 percent training rows only, so validation rows do not influence any fitted preprocessing statistic; no test rows were used. This departs from reusing the exact fitted Stage 2 preprocessor, in exchange for an independent validation set. Weighted logits are not calibrated probabilities.
+Same Part A split and the fitted Stage 2 preprocessing of the selected {rule['model']} pipeline (no refit), converted to dense arrays. Preprocessing was fitted on all Stage 2 training rows, including this stage's validation rows; no test rows were used. This is the assignment's required reuse, but validation is not fully independent of preprocessing. Weighted logits are not calibrated probabilities.
 
 Input width {n}; Linear 64, BatchNorm, ReLU, Linear 32, BatchNorm, ReLU, Linear 1. He initialization for all linear layers. Formula: ({n} × 64 + 64) + (64 × 32 + 32) + (32 × 1 + 1) + 2 × 64 + 2 × 32 = {formula}; PyTorch count {actual}; assertion passed.
 
@@ -125,6 +136,10 @@ Reload max absolute logit difference {delta:.9g}; assertion passed. Size {path.s
 MLP threshold {threshold:.2f} chosen on validation predictions using 0.05–0.95 grid, minimum 120 FN + 15 FP, lowest threshold on ties. Stage 2 threshold {rule['threshold']} retained from OOF selection. PR-AUC is average precision. Test used only for final reporting.
 
 {table.to_markdown(index=False,floatfmt='.6f')}
+
+For reference against the tree model, the Stage 2 XGBoost configuration (the cross-validation runner-up) with its own out-of-fold cost threshold {xgb_threshold:.2f}, chosen on the same five folds and the same grid before test predictions:
+
+{reference.to_markdown(index=False,floatfmt='.6f')}
 
 ## Recommendation
 
