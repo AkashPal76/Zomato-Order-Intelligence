@@ -58,11 +58,11 @@ Manual metrics, Gini, SHAP and reload assertions passed.
 FINAL Logistic 0.1 3376
 exit 0
 python -m scripts.partB_neural
-Parameter counts: 4673 4673
-Best epoch 6; stopped 14; reload delta 0.0; bytes 25269
+Parameter counts: 4353 4353
+Best epoch 8; stopped 16; reload delta 0.0; bytes 23989
    model  threshold   PR_AUC   recall  precision  cost_INR_per_1000  FP  FN
-Logistic        0.1 0.335988 0.598726   0.216590        5292.642140 340  63
-     MLP        0.7 0.257895 0.394904   0.242188        5982.441472 194  95
+Logistic       0.10 0.335988 0.598726   0.216590        5292.642140 340  63
+     MLP       0.62 0.284123 0.554140   0.216418        5487.040134 315  70
 Recommendation: Logistic
 exit 0
 python -m scripts.partC_customer_intelligence
@@ -122,7 +122,7 @@ Distance PSI 0.0030851763832063805 4.894525197166615
         < 0.1            No action    1958   818.561873 3160.535117
 0.1 to < 0.24 Confirmation message     316   132.107023 1674.331104
       >= 0.24   Human support call     118    49.331104  457.775920
-cancel_mlp.pt 25269 8a6edcebd10ab576b4157281c47d519f905f1ace691d644f05215ab184bd64d4
+cancel_mlp.pt 23989 a664f5aa2713b2081d8d52f6e093de59f4cd7250d94b284005dbad6045c0c92e
 cancel_pipeline.joblib 3376 d5bbb85e1f95c3236f6c227f68685578c5edf2026494a982923e69c84551d7c8
 eta_pipeline.joblib 3298 6f2a8757594244d19418ee8f73481df669e8e1031e89d7e277b559ce3bf195a4
 exit 0
