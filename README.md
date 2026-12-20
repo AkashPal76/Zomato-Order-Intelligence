@@ -443,3 +443,15 @@ their previously verified results.
 
 See [Docker security hardening](docs/docker_security_hardening.md)
 for verification evidence and residual risks.
+
+## Fresh Windows clone verification
+
+The repository was cloned into a separate directory and verified
+using a newly created Python 3.12.16 CPU environment.
+
+All 15 automated tests passed, all three model artifact hashes
+matched, all six API endpoints passed and 200 prediction requests
+completed without errors.
+
+See [Fresh Windows clone verification](docs/fresh_clone_verification.md)
+for reproducibility evidence and limitations.
