@@ -413,3 +413,21 @@ Reproduce:
     python -m scripts.partB_neural_fold_safe
 
 See [Fold-safe neural evaluation](reports/partB_neural_fold_safe.md).
+
+## Supplementary fairness optimization
+
+The chronological fairness experiment evaluates 273 calibration
+and global-threshold combinations on validation data.
+
+The best utility-feasible fairness candidate achieved a validation
+selection ratio of 0.783040 and a later-period test ratio of 0.672717.
+
+The 0.80 screening target was not achieved. Higher recall came at
+increased operational cost and a larger equal opportunity gap.
+
+The production Logistic Regression model and threshold remain unchanged.
+
+Reproduce:
+    python -m scripts.partE_fairness_optimization
+
+See [Fairness optimization report](reports/partE_fairness_optimization.md).
