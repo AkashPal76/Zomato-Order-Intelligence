@@ -1,7 +1,7 @@
 # Docker execution verification
 
-- Tested at 2026-12-20T09:08:44.262330+00:00 UTC
-- Local commit e493c73; seven model/config/data files matched the running image.
+- Tested at 2026-12-20T09:57:46.097393+00:00 UTC
+- Local commit ef1eea3; seven model/config/data files matched the running image.
 - Container image ID `sha256:bd3834dc1274babe5c8e5e1b687ffbe2f542693a24ac19b9d5b7cd346b1a2577`
 - CPU-only PyTorch `2.15.0+cpu` (CUDA unavailable).
 - Six API endpoints returned HTTP 200.

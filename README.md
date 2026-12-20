@@ -431,3 +431,15 @@ Reproduce:
     python -m scripts.partE_fairness_optimization
 
 See [Fairness optimization report](reports/partE_fairness_optimization.md).
+
+## Docker security hardening
+
+The full RAG container was verified with a non-root user,
+read-only root filesystem, zero effective Linux capabilities,
+no-new-privileges and read-only neural model mounts.
+
+All six API endpoints and support benchmarks preserved
+their previously verified results.
+
+See [Docker security hardening](docs/docker_security_hardening.md)
+for verification evidence and residual risks.
