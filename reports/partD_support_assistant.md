@@ -1,5 +1,7 @@
 # Part D — Support assistant
 
+> **Evaluation run versus serving.** The figures in this report come from the earlier evaluation run in which Qwen generated the answers; its raw outputs are in `experiments/partD_run.json`. In that run the [input guard](../guardrails/input_guard.py) combined keyword matching, Qwen as a security classifier and a phrase backstop, and blocked 6 of 10 test attacks and no benign prompt (precision 1.0, recall 0.6). The API has since changed. It now returns the exact text of a single retrieved policy, or refuses. Qwen no longer writes answers. Requests are blocked by the phrase backstop, an intent pattern or embedding similarity to known attack intents (at least 0.65). `python -m scripts.support_benchmark` checks this current design: 10/10 test attacks blocked, 10/10 benign prompts allowed and 0 wrong policy answers (10 correct and 6 refused on the 16 golden questions). The new block rules were written after seeing these attacks, so 10/10 is a regression result, not an estimate of real-world recall.
+
 All language-model steps use `Qwen/Qwen2.5-1.5B-Instruct` locally on CPU with greedy decoding (`do_sample=False`). Dense retrieval uses `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions, normalised) in a persisted ChromaDB collection with cosine distance; re-ranking uses `cross-encoder/ms-marco-MiniLM-L-6-v2`. No stub produced any number below unless a row says so.
 
 ## 1. Ticket triage
