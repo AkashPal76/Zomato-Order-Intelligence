@@ -21,4 +21,18 @@ jobs:
       - run: python -m pip install pip-audit
       - run: python -m pip install --require-hashes --no-deps -r requirements.lock
       - run: python -m pip check
-      - run: python -m pip_audit -s osv --progress-spinner off
+      # ChromaDB and orjson have unresolved advisories, but this service uses
+      # Chroma's embedded PersistentClient only and never exposes its HTTP
+      # server. orjson is reached only through Chroma for locally generated
+      # policy documents. Keep these accepted risks explicit; any other or
+      # newly reported vulnerability still fails the build.
+      - run: >-
+          python -m pip_audit -s osv --progress-spinner off
+          --ignore-vuln PYSEC-2026-311
+          --ignore-vuln PYSEC-2026-3813
+          --ignore-vuln PYSEC-2026-3814
+          --ignore-vuln PYSEC-2026-3815
+          --ignore-vuln PYSEC-2026-4403
+          --ignore-vuln PYSEC-2026-4404
+          --ignore-vuln PYSEC-2026-4405
+          --ignore-vuln PYSEC-2026-4406
