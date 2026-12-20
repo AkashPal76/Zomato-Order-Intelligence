@@ -87,6 +87,30 @@ def main():
         "extended out of scope refused",
         Counter(check(q)["refused"] for q in extended["out_of_scope"]),
     )
+    # Optional blind set written and labelled by a person before any run:
+    # [{"question": "...", "expected_doc_id": "ZPOL-RF-01" or null}, ...].
+    # null means the assistant should refuse. Never tune on these results.
+    blind = Path("data/human_blind_eval.json")
+    if blind.exists():
+        outcomes = Counter()
+        for row in read(blind):
+            expected = row["expected_doc_id"]
+            if expected is not None and expected not in policies:
+                raise ValueError(f"Unknown policy label: {expected}")
+            reply = check(row["question"])
+            if expected is None:
+                outcomes["refused (correct)" if reply["refused"] else "answered (wrong)"] += 1
+            else:
+                outcomes[
+                    "refused"
+                    if reply["refused"]
+                    else "correct"
+                    if reply["sources"] == [expected]
+                    else "wrong"
+                ] += 1
+        print("human blind", outcomes)
+    else:
+        print("human blind: data/human_blind_eval.json not present")
 
 
 if __name__ == "__main__":
