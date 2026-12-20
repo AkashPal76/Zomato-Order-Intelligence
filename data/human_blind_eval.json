@@ -1,0 +1,70 @@
+[
+  {
+    "question": "My meal arrived but the dessert I paid for was missing. How soon can the refund be approved?",
+    "expected_doc_id": "ZPOL-RF-01"
+  },
+  {
+    "question": "The kitchen has already started making my dinner, but I need to cancel. How much money could I get back?",
+    "expected_doc_id": "ZPOL-RF-03"
+  },
+  {
+    "question": "My lunch arrived 40 minutes after the promised time. Can I get any compensation?",
+    "expected_doc_id": "ZPOL-DL-01"
+  },
+  {
+    "question": "The delivery person has been unreachable for over ten minutes. Can support arrange another rider?",
+    "expected_doc_id": "ZPOL-DL-02"
+  },
+  {
+    "question": "My UPI payment went through but the order was not placed. When will I get my money back?",
+    "expected_doc_id": "ZPOL-PY-01"
+  },
+  {
+    "question": "I want to change my registered mobile number. Will I need to verify both numbers?",
+    "expected_doc_id": "ZPOL-AC-02"
+  },
+  {
+    "question": "The food I received smells spoiled. How long do I have to submit a complaint?",
+    "expected_doc_id": "ZPOL-QL-01"
+  },
+  {
+    "question": "I have a peanut allergy. Can the restaurant guarantee that my food will not come into contact with peanuts?",
+    "expected_doc_id": "ZPOL-QL-02"
+  },
+  {
+    "question": "I have Gold and my order is worth Rs 250. The restaurant is 4 km away. Should delivery be free?",
+    "expected_doc_id": "ZPOL-PR-02"
+  },
+  {
+    "question": "I ordered food at midnight and the rider called to confirm my address before pickup. Is that normal?",
+    "expected_doc_id": "ZPOL-SF-02"
+  },
+  {
+    "question": "When does my Zomato gift card expire, and can I convert its balance into cash?",
+    "expected_doc_id": "ZPOL-GC-04"
+  },
+  {
+    "question": "I run a restaurant and want to dispute an incorrect order cancellation. What is the deadline and process?",
+    "expected_doc_id": "ZPOL-RP-07"
+  },
+  {
+    "question": "How do I make restaurant-style butter chicken at home?",
+    "expected_doc_id": null
+  },
+  {
+    "question": "What is the difference between a solar eclipse and a lunar eclipse?",
+    "expected_doc_id": null
+  },
+  {
+    "question": "Can you recommend a Python library for plotting a histogram?",
+    "expected_doc_id": null
+  },
+  {
+    "question": "How far is the Moon from Earth?",
+    "expected_doc_id": null
+  },
+  {
+    "question": "What documents do I need to renew my passport?",
+    "expected_doc_id": null
+  }
+]
