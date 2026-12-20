@@ -1,6 +1,6 @@
 {
-  "threshold": 0.59,
-  "model": "XGBoost",
+  "threshold": 0.1,
+  "model": "Logistic",
   "cost_fn": 120,
   "cost_fp": 15
 }

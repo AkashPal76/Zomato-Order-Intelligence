@@ -8,7 +8,7 @@ The training gate checks binary labels, minority share, constant features, encod
 
 RMSE 4.9196 minutes, MAE 3.5356 minutes, R² 0.8887.
 
-At threshold 0.59: average precision 0.34107, precision 0.2300, recall 0.6051, cost INR 5104.52 per 1,000 orders.
+At threshold 0.1: average precision 0.33599, precision 0.2166, recall 0.5987, cost INR 5292.64 per 1,000 orders.
 
 ## Monitoring
 
@@ -52,13 +52,13 @@ Investigate significant drift immediately or monitoring-level drift over two win
 
 | City      |   Orders |   Positives |   Selection |      TPR |      FPR |   Precision |
 |:----------|---------:|------------:|------------:|---------:|---------:|------------:|
-| Bengaluru |      518 |          33 |    0.177606 | 0.515152 | 0.154639 |    0.184783 |
-| Delhi     |      450 |          25 |    0.153333 | 0.6      | 0.127059 |    0.217391 |
-| Hyderabad |      426 |          29 |    0.173709 | 0.655172 | 0.138539 |    0.256757 |
-| Mumbai    |      525 |          29 |    0.179048 | 0.655172 | 0.15121  |    0.202128 |
-| Pune      |      473 |          41 |    0.17759  | 0.609756 | 0.136574 |    0.297619 |
+| Bengaluru |      518 |          33 |    0.187259 | 0.575758 | 0.160825 |    0.195876 |
+| Delhi     |      450 |          25 |    0.151111 | 0.56     | 0.127059 |    0.205882 |
+| Hyderabad |      426 |          29 |    0.178404 | 0.689655 | 0.141058 |    0.263158 |
+| Mumbai    |      525 |          29 |    0.219048 | 0.655172 | 0.193548 |    0.165217 |
+| Pune      |      473 |          41 |    0.164905 | 0.536585 | 0.12963  |    0.282051 |
 
-Demographic parity gap 0.0257; equal opportunity gap 0.1400; selection ratio 0.8564 (not flagged against 0.80).
+Demographic parity gap 0.0679; equal opportunity gap 0.1531; selection ratio 0.6899 (flagged against 0.80).
 
 Selection is lowest in Delhi and highest in Mumbai. With only 25–41 positives per city, a few errors can move recall substantially. Review false positives with local teams and trial a second human check before calls. This limits unnecessary contact but increases workload and may delay useful interventions.
 
@@ -66,11 +66,11 @@ Selection is lowest in Delhi and highest in Mumbai. With only 25–41 positives 
 
 The first cutoff minimises training out-of-fold cost. The call cutoff is the first higher sweep value reaching 35% out-of-fold precision, a proposed workload rule. Test volumes below use the original INR 120 missed-cancellation and INR 15 unnecessary-contact costs as a proxy for both channels; actual messaging and staffing costs require a pilot. A customer can decline contact without losing the order.
 
-| Score          | Action               |   Orders |   Orders/1000 |   INR/1000 |
-|:---------------|:---------------------|---------:|--------------:|-----------:|
-| < 0.59         | No action            |     1979 |      827.341  |   3110.37  |
-| 0.59 to < 0.78 | Confirmation message |      312 |      130.435  |   1630.43  |
-| >= 0.78        | Human support call   |      101 |       42.2241 |    363.712 |
+| Score         | Action               |   Orders |   Orders/1000 |   INR/1000 |
+|:--------------|:---------------------|---------:|--------------:|-----------:|
+| < 0.1         | No action            |     1958 |      818.562  |   3160.54  |
+| 0.1 to < 0.24 | Confirmation message |      316 |      132.107  |   1674.33  |
+| >= 0.24       | Human support call   |      118 |       49.3311 |    457.776 |
 
 ## Privacy
 

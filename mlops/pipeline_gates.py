@@ -19,8 +19,12 @@ def data_quality(train, pipelines, min_share=0.05):
         reasons.append("target must contain both binary classes only")
     if y.value_counts(normalize=True).min() < min_share:
         reasons.append(f"minority share below {min_share}")
-    for key, width in [("eta", 31), ("cancel", 36)]:
+    for key in ["eta", "cancel"]:
         model = pipelines[key]
+        # 15 numeric columns plus 21 one-hot levels; linear models drop the
+        # first level of each of the five categorical columns.
+        encoder = model[1].named_transformers_["cat"][-1]
+        width = 31 if encoder.drop is not None else 36
         features = model[0].transform(train)
         if list(features) != NUM + CAT:
             reasons.append(key + " unexpected feature schema")

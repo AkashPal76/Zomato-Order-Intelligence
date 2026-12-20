@@ -14,10 +14,12 @@ from sklearn.metrics import (
     recall_score,
 )
 from sklearn.model_selection import train_test_split
+from sklearn.base import clone
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from src.artifacts import load_pipeline, record
+from src.features import make_pipeline
 
 
 class CancelMLP(nn.Module):
@@ -52,8 +54,13 @@ def main():
     train=pd.read_csv('data/train.csv'); test=pd.read_csv('data/test.csv')
     tree=load_pipeline('models/cancel_pipeline.joblib')
     rule=json.loads(Path('models/cancel_threshold.json').read_text())
-    pre=tree[:-1]
     a,b=train_test_split(train,test_size=.2,stratify=train.cancelled,random_state=42)
+    # Refit all preprocessing on the neural training split.  Reusing a
+    # preprocessor fitted on all Stage-2 rows would let validation-row
+    # medians, category levels, scaling statistics, and restaurant counts
+    # influence validation AP and threshold selection.
+    pre=make_pipeline(clone(tree[-1]), a.restaurant_id.value_counts().to_dict())[:-1]
+    pre.fit(a, a.cancelled)
     x,v=dense(pre,a),dense(pre,b)
     y=torch.tensor(a.cancelled.to_numpy(),dtype=torch.float32)
     vy=b.cancelled.to_numpy()
@@ -95,10 +102,11 @@ def main():
     table=pd.DataFrame([dict(model=rule['model'],**metrics(yp,tp,rule['threshold'])),dict(model='MLP',**metrics(yp,npred,threshold))])
     t,m=table.iloc[0],table.iloc[1]
     winner='MLP' if m.cost_INR_per_1000<t.cost_INR_per_1000 else rule['model']
-    recommendation=f'Prefer {winner} under the specified operating-cost objective. The MLP test average precision is {m.PR_AUC:.4f} versus {t.PR_AUC:.4f} for {rule["model"]}; costs are INR {m.cost_INR_per_1000:.2f} and {t.cost_INR_per_1000:.2f} per 1,000 orders respectively. The tree has existing SHAP explanations, whereas the MLP lacks equivalent explanations. A neural release would require explainability and prospective validation before replacing the existing service. This is a retrospective recommendation, not test-driven threshold tuning.'
+    explained=('Its coefficients are directly interpretable' if 'ogistic' in rule['model'] else 'The tree has existing SHAP explanations')+', whereas the MLP lacks equivalent explanations.'
+    recommendation=f'Prefer {winner} under the specified operating-cost objective. The MLP test average precision is {m.PR_AUC:.4f} versus {t.PR_AUC:.4f} for {rule["model"]}; costs are INR {m.cost_INR_per_1000:.2f} and {t.cost_INR_per_1000:.2f} per 1,000 orders respectively. {explained} A neural release would require explainability and prospective validation before replacing the existing service. This is a retrospective recommendation, not test-driven threshold tuning.'
     report=f'''# Part B Stage 3 — Neural challenger
 
-Same Part A split and fitted Stage 2 preprocessing (no refit). Preprocessing was fitted on all Stage 2 training rows, including this stage's validation rows; no test rows were used. This is the assignment's required reuse, but validation is not fully independent of preprocessing. Weighted logits are not calibrated probabilities.
+Same Part A split and the Stage 2 preprocessing steps (imputation, scaling, full one-hot encoding and restaurant frequency), refitted on this stage's 80 percent training rows only, so validation rows do not influence any fitted preprocessing statistic; no test rows were used. This departs from reusing the exact fitted Stage 2 preprocessor, in exchange for an independent validation set. Weighted logits are not calibrated probabilities.
 
 Input width {n}; Linear 64, BatchNorm, ReLU, Linear 32, BatchNorm, ReLU, Linear 1. He initialization for all linear layers. Formula: ({n} × 64 + 64) + (64 × 32 + 32) + (32 × 1 + 1) + 2 × 64 + 2 × 32 = {formula}; PyTorch count {actual}; assertion passed.
 

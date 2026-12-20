@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.support import EMBED_MODEL, RERANK_MODEL, Assistant
 from mlops.monitoring import Metrics
 from src.artifacts import load_pipeline
-from src.features import build_features
+from src.features import RestaurantFeatures
 
 
 class Order(BaseModel):
@@ -59,11 +59,12 @@ async def lifespan(app):
     for endpoint, name in [(ETA, "eta"), (CANCEL, "cancel")]:
         path = Path(f"models/{name}_pipeline.joblib")
         pipeline = load_pipeline(path)  # SHA-256 checked before unpickling
-        if (
-            pipeline[0].func is not build_features
-            or not pipeline[0].kw_args["freq_counts"]
+        feature_step = pipeline[0]
+        if not (
+            isinstance(feature_step, RestaurantFeatures)
+            and getattr(feature_step, "freq_counts_", None)
         ):
-            raise ValueError("Missing training transform")
+            raise ValueError("Missing fitted training transform")
         state.models[endpoint] = pipeline
         version = hashlib.sha256(
             path.read_bytes() + (rule.read_bytes() if endpoint == CANCEL else b"")

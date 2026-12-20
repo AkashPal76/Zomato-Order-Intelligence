@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.main import ASK, CANCEL, ETA, Order, app
 from src.artifacts import load_pipeline, sha256
-from src.features import build_features
+from src.features import RestaurantFeatures
 
 
 def orders():
@@ -49,9 +49,10 @@ def main():
         load_pipeline(f"models/{n}_pipeline.joblib") for n in ("eta", "cancel")
     ]
     for model in [eta, cancel]:
-        assert model[0].func is build_features
+        # Fold-safe feature step, refitted on the full training set.
+        assert isinstance(model[0], RestaurantFeatures)
         assert (
-            model[0].kw_args["freq_counts"]
+            model[0].freq_counts_
             == pd.read_csv("data/train.csv").restaurant_id.value_counts().to_dict()
         )
     threshold = json.loads(Path("models/cancel_threshold.json").read_text())[
