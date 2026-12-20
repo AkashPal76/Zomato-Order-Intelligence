@@ -383,3 +383,14 @@ The maximum ETA prediction difference was 7.1054 × 10⁻¹⁵, and the maximum 
 The container excludes the local neural model cache and ChromaDB index, so full neural answer generation inside Docker was not evaluated.
 
 Detailed execution evidence is available in [Docker Verification Report](docs/docker_verification.md).
+## Full RAG Docker deployment
+
+The container supports offline neural retrieval when the local
+ChromaDB index and required model caches are mounted.
+
+The full mounted deployment reproduced the local support benchmark
+and passed all six API endpoints, five-order prediction parity
+and seven artifact/configuration/dataset hash checks.
+
+See [Full RAG Docker deployment](docs/docker_rag_deployment.md)
+for setup and reproduction instructions.
