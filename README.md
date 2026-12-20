@@ -394,3 +394,22 @@ and seven artifact/configuration/dataset hash checks.
 
 See [Full RAG Docker deployment](docs/docker_rag_deployment.md)
 for setup and reproduction instructions.
+
+## Supplementary fold-safe neural challenger
+
+A separate neural challenger fits restaurant frequency, imputation,
+scaling and encoding using only the neural training partition.
+
+The assignment-required Stage 3 preprocessing reuse is preserved.
+
+The supplementary challenger achieved test PR-AUC 0.281206,
+precision 0.233429, recall 0.515924 and an operating cost of
+INR 5480.77 per 1,000 orders at threshold 0.65.
+
+The released Logistic Regression model remains unchanged.
+All released model artifact hashes matched before and after execution.
+
+Reproduce:
+    python -m scripts.partB_neural_fold_safe
+
+See [Fold-safe neural evaluation](reports/partB_neural_fold_safe.md).
