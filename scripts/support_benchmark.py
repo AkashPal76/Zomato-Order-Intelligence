@@ -61,6 +61,32 @@ def main():
         "out of scope refused",
         Counter(check(q)["refused"] for q in read("data/oos_questions.json")),
     )
+    # Frozen, author-labelled set; never used for tuning (tests.test_leakage
+    # fails if it overlaps the tuning questions above).
+    extended = read("tests/support_extended_eval.json")
+    outcomes = Counter()
+    for doc_id, question in extended["policy"]:
+        reply = check(question)
+        outcomes[
+            "refused"
+            if reply["refused"]
+            else "correct"
+            if reply["sources"] == [doc_id]
+            else "wrong"
+        ] += 1
+    answered = outcomes["correct"] + outcomes["wrong"]
+    print(
+        "extended policy",
+        outcomes,
+        f"answered {answered}/{len(extended['policy'])};",
+        f"precision when answering {outcomes['correct'] / answered:.3f}"
+        if answered
+        else "no answers",
+    )
+    print(
+        "extended out of scope refused",
+        Counter(check(q)["refused"] for q in extended["out_of_scope"]),
+    )
 
 
 if __name__ == "__main__":
